@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SlotSync — Book an Appointment</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-container">
+      <a href="/" class="brand">
+        <span class="brand-badge">S</span>
+        <span>SlotSync</span>
+      </a>
+      <nav class="nav-links">
+        <a href="/" class="nav-link active">Book Appointment</a>
+        <a href="/provider.html" class="nav-link">Provider Dashboard</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-header">
+      <h1>Book Your Appointment</h1>
+      <p>Choose a provider, pick a date, and reserve an available time slot in seconds.</p>
+    </div>
+
+    <div class="grid-two">
+      <!-- Left column: Provider, Date & Time Slots -->
+      <div>
+        <section class="card">
+          <h2 class="card-title">
+            <span><span class="step-badge">1</span>Select Provider &amp; Date</span>
+          </h2>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="providerSelect">Provider</label>
+              <select id="providerSelect" required>
+                <option value="">Loading providers...</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="dateInput">Date</label>
+              <input type="date" id="dateInput" required />
+            </div>
+          </div>
+
+          <div id="providerInfo" class="provider-meta hidden"></div>
+        </section>
+
+        <section class="card">
+          <h2 class="card-title">
+            <span><span class="step-badge">2</span>Available Time Slots</span>
+            <span id="slotsCount" class="subtext"></span>
+          </h2>
+
+          <div id="slotsContainer">
+            <div class="empty-state">Select a provider and date to view available slots.</div>
+          </div>
+
+          <div class="slots-legend">
+            <span>Click an available time to select it.</span>
+            <span>Crossed-out times are already booked.</span>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right column: Booking Details Form & Confirmation -->
+      <div>
+        <section class="card">
+          <h2 class="card-title">
+            <span><span class="step-badge">3</span>Confirm Booking</span>
+          </h2>
+
+          <div id="selectionSummary" class="selection-summary empty">
+            No time slot selected yet. Pick a slot from the left to continue.
+          </div>
+
+          <form id="bookingForm">
+            <div class="form-group">
+              <label for="clientName">Your Name</label>
+              <input
+                type="text"
+                id="clientName"
+                placeholder="e.g. Jordan Taylor"
+                autocomplete="name"
+                required
+              />
+            </div>
+
+            <div class="form-group">
+              <label for="clientEmail">Email Address</label>
+              <input
+                type="email"
+                id="clientEmail"
+                placeholder="e.g. jordan@example.com"
+                autocomplete="email"
+                required
+              />
+            </div>
+
+            <button type="submit" id="bookBtn" class="btn btn-primary" disabled>
+              Confirm Appointment
+            </button>
+          </form>
+
+          <div id="bookingFeedback" class="alert hidden" role="status" aria-live="polite"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
