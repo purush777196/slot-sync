@@ -88,6 +88,11 @@ function isValidCurrencyAmount(value) {
     Number(value) > 0;
 }
 
+function isValidPostalCode(value) {
+  if (typeof value === 'string') return /^[1-9]\d{5}$/.test(value);
+  return typeof value === 'number' && Number.isInteger(value) && value >= 100000 && value <= 999999;
+}
+
 function isValidStringLength(value, minLength, maxLength) {
   if (typeof value !== 'string') return false;
   if (
@@ -266,6 +271,7 @@ module.exports = {
   isNonEmptyString,
   isNegativeNumber,
   isValidCurrencyAmount,
+  isValidPostalCode,
   isValidStringLength,
   isValidTime,
   isValidTimeFormat,
