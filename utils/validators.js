@@ -51,8 +51,12 @@ function isValidEmail(email) {
  * @throws {AppError} If value is not a valid positive integer
  */
 function parsePositiveInt(value, fieldName = 'ID') {
-  const parsed = Number.parseInt(value, 10);
-  if (!Number.isInteger(parsed) || parsed <= 0 || Number.isNaN(parsed)) {
+  const isIntegerValue =
+    (typeof value === 'number' && Number.isInteger(value)) ||
+    (typeof value === 'string' && /^\d+$/.test(value));
+  const parsed = isIntegerValue ? Number(value) : NaN;
+
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
     throw new AppError(`Invalid ${fieldName}`, 400);
   }
   return parsed;
