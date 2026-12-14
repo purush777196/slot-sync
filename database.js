@@ -8,13 +8,9 @@ db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
 function seedCoreData() {
-  // Drop existing tables to ensure clean schema (development only)
-  db.exec('DROP TABLE IF EXISTS providers');
-  db.exec('DROP TABLE IF EXISTS services');
-
   // Create providers table with exact schema
   db.exec(`
-    CREATE TABLE providers (
+    CREATE TABLE IF NOT EXISTS providers (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
       specialty TEXT NOT NULL,
@@ -29,7 +25,7 @@ function seedCoreData() {
 
   // Create services table with exact schema
   db.exec(`
-    CREATE TABLE services (
+    CREATE TABLE IF NOT EXISTS services (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
       duration_minutes INTEGER NOT NULL DEFAULT 30,
@@ -40,7 +36,7 @@ function seedCoreData() {
 
   // Create appointments table
   db.exec(`
-    CREATE TABLE appointments (
+    CREATE TABLE IF NOT EXISTS appointments (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       booking_code TEXT NOT NULL UNIQUE,
       provider_id INTEGER NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
@@ -71,7 +67,7 @@ function seedCoreData() {
 
   // Create blocked_slots table
   db.exec(`
-    CREATE TABLE blocked_slots (
+    CREATE TABLE IF NOT EXISTS blocked_slots (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       provider_id INTEGER NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
       date TEXT NOT NULL,
@@ -83,7 +79,7 @@ function seedCoreData() {
 
   // Create waitlist table
   db.exec(`
-    CREATE TABLE waitlist (
+    CREATE TABLE IF NOT EXISTS waitlist (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       provider_id INTEGER NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
       client_name TEXT NOT NULL,
@@ -97,7 +93,7 @@ function seedCoreData() {
 
   // Create notifications table
   db.exec(`
-    CREATE TABLE notifications (
+    CREATE TABLE IF NOT EXISTS notifications (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       appointment_id INTEGER REFERENCES appointments(id) ON DELETE SET NULL,
       recipient TEXT NOT NULL,
@@ -119,40 +115,164 @@ function seedCoreData() {
     ON waitlist(provider_id, requested_date, status)
   `);
 
-  // Seed 4 providers matching frontend mock data
-  const insertProvider = db.prepare(`
-    INSERT INTO providers (name, specialty, start_hour, end_hour, slot_duration, buffer_minutes, active)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `);
-  const providers = [
-    ['Dr. Sarah Chen', 'Dermatology', '09:00', '17:00', 30, 10, 1],
-    ['Dr. Marcus Johnson', 'Cardiology', '08:00', '16:00', 30, 10, 1],
-    ['Dr. Emily Rodriguez', 'Pediatrics', '10:00', '18:00', 20, 10, 1],
-    ['Dr. James Park', 'Orthopedics', '07:00', '15:00', 45, 10, 1],
-  ];
-  for (const p of providers) {
-    insertProvider.run(...p);
+  // Seed 4 providers matching frontend mock data (idempotent)
+  const providerCount = db.prepare('SELECT COUNT(*) as count FROM providers').get().count;
+  if (providerCount === 0) {
+    const insertProvider = db.prepare(`
+      INSERT INTO providers (name, specialty, start_hour, end_hour, slot_duration, buffer_minutes, active)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `);
+    const providers = [
+      ['Dr. Sarah Chen', 'Dermatology', '09:00', '17:00', 30, 10, 1],
+      ['Dr. Marcus Johnson', 'Cardiology', '08:00', '16:00', 30, 10, 1],
+      ['Dr. Emily Rodriguez', 'Pediatrics', '10:00', '18:00', 20, 10, 1],
+      ['Dr. James Park', 'Orthopedics', '07:00', '15:00', 45, 10, 1],
+    ];
+    const seedProviders = db.transaction((providers) => {
+      for (const p of providers) {
+        insertProvider.run(...p);
+      }
+    });
+    seedProviders(providers);
+    console.log(`Seeded ${providers.length} providers`);
+  } else {
+    console.log(`Providers table: ${providerCount} records`);
   }
-  console.log(`Seeded ${providers.length} providers`);
 
-  // Seed 4 services
-  const insertService = db.prepare(`
-    INSERT INTO services (name, duration_minutes, price)
-    VALUES (?, ?, ?)
-  `);
-  const services = [
-    ['Initial Consultation', 30, 150.00],
-    ['Follow-Up Visit', 20, 100.00],
-    ['Detailed Review', 60, 300.00],
-    ['Express Checkup', 15, 80.00],
-  ];
-  for (const s of services) {
-    insertService.run(...s);
+  // Seed 4 services (idempotent)
+  const serviceCount = db.prepare('SELECT COUNT(*) as count FROM services').get().count;
+  if (serviceCount === 0) {
+    const insertService = db.prepare(`
+      INSERT INTO services (name, duration_minutes, price)
+      VALUES (?, ?, ?)
+    `);
+    const services = [
+      ['Initial Consultation', 30, 150.00],
+      ['Follow-Up Visit', 20, 100.00],
+      ['Detailed Review', 60, 300.00],
+      ['Express Checkup', 15, 80.00],
+    ];
+    const seedServices = db.transaction((services) => {
+      for (const s of services) {
+        insertService.run(...s);
+      }
+    });
+    seedServices(services);
+    console.log(`Seeded ${services.length} services`);
+  } else {
+    console.log(`Services table: ${serviceCount} records`);
   }
-  console.log(`Seeded ${services.length} services`);
+}
+
+function getTodayDate() {
+  const now = new Date();
+  return now.toISOString().split('T')[0];
+}
+
+function getTomorrowDate() {
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  return tomorrow.toISOString().split('T')[0];
+}
+
+function seedOperationalData() {
+  const today = getTodayDate();
+  const tomorrow = getTomorrowDate();
+
+  // Seed appointments if empty
+  const apptCount = db.prepare('SELECT COUNT(*) as count FROM appointments').get().count;
+  if (apptCount === 0) {
+    const insertAppointment = db.prepare(`
+      INSERT INTO appointments (booking_code, provider_id, service_id, client_name, client_email, date, time_slot, status, queue_status, notes)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    const seedAppointments = db.transaction((appointments) => {
+      for (const a of appointments) {
+        insertAppointment.run(...a);
+      }
+    });
+
+    const appointments = [
+      // Today appointments
+      ['SS-1001', 1, 1, 'Alice Thompson', 'alice.thompson@email.com', today, '09:00', 'Confirmed', 'Expected', ''],
+      ['SS-1002', 1, 2, 'Bob Williams', 'bob.williams@email.com', today, '09:30', 'Confirmed', 'Expected', ''],
+      ['SS-1003', 1, 3, 'Carol Davis', 'carol.davis@email.com', today, '10:00', 'Completed', 'Completed', 'Follow-up in 2 weeks'],
+      ['SS-1004', 2, 1, 'David Miller', 'david.miller@email.com', today, '08:00', 'Confirmed', 'In-Session', ''],
+      ['SS-1005', 2, 2, 'Eva Martinez', 'eva.martinez@email.com', today, '08:30', 'Confirmed', 'Waiting', ''],
+      ['SS-1006', 3, 1, 'Frank Anderson', 'frank.anderson@email.com', today, '10:00', 'Confirmed', 'Expected', ''],
+      // Tomorrow appointments
+      ['SS-1007', 3, 2, 'Grace Taylor', 'grace.taylor@email.com', tomorrow, '10:30', 'Confirmed', 'Expected', ''],
+      ['SS-1008', 4, 1, 'Henry Thomas', 'henry.thomas@email.com', tomorrow, '07:00', 'Cancelled', 'Expected', 'Patient cancelled'],
+    ];
+
+    seedAppointments(appointments);
+    console.log(`Seeded ${appointments.length} appointments`);
+  } else {
+    console.log(`Appointments table: ${apptCount} records`);
+  }
+
+  // Seed waitlist if empty
+  const waitlistCount = db.prepare('SELECT COUNT(*) as count FROM waitlist').get().count;
+  if (waitlistCount === 0) {
+    const insertWaitlist = db.prepare(`
+      INSERT INTO waitlist (provider_id, client_name, client_email, requested_date, priority, status)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `);
+
+    const seedWaitlist = db.transaction((entries) => {
+      for (const e of entries) {
+        insertWaitlist.run(...e);
+      }
+    });
+
+    const waitlistEntries = [
+      [1, 'Iris Johnson', 'iris.johnson@email.com', today, 'High', 'Waiting'],
+      [2, 'Kevin White', 'kevin.white@email.com', today, 'Normal', 'Waiting'],
+      [3, 'Laura Harris', 'laura.harris@email.com', tomorrow, 'Normal', 'Waiting'],
+    ];
+
+    seedWaitlist(waitlistEntries);
+    console.log(`Seeded ${waitlistEntries.length} waitlist entries`);
+  } else {
+    console.log(`Waitlist table: ${waitlistCount} records`);
+  }
+
+  // Seed notifications if empty
+  const notifCount = db.prepare('SELECT COUNT(*) as count FROM notifications').get().count;
+  if (notifCount === 0) {
+    const insertNotification = db.prepare(`
+      INSERT INTO notifications (appointment_id, recipient, type, message, status)
+      VALUES (?, ?, ?, ?, ?)
+    `);
+
+    const seedNotifications = db.transaction((notifications) => {
+      for (const n of notifications) {
+        insertNotification.run(...n);
+      }
+    });
+
+    // Get appointment IDs for linking
+    const appt1 = db.prepare('SELECT id FROM appointments WHERE booking_code = ?').get('SS-1001');
+    const appt3 = db.prepare('SELECT id FROM appointments WHERE booking_code = ?').get('SS-1003');
+    const appt8 = db.prepare('SELECT id FROM appointments WHERE booking_code = ?').get('SS-1008');
+
+    const notifications = [
+      [appt1?.id || null, 'alice.thompson@email.com', 'Confirmation', 'Your appointment with Dr. Sarah Chen on ' + today + ' at 09:00 has been confirmed.', 'Sent'],
+      [appt3?.id || null, 'carol.davis@email.com', 'Reminder', 'Reminder: Your appointment with Dr. Sarah Chen is tomorrow at 10:00.', 'Sent'],
+      [appt8?.id || null, 'henry.thomas@email.com', 'Cancellation', 'Your appointment with Dr. James Park on ' + tomorrow + ' at 07:00 has been cancelled.', 'Sent'],
+      [null, 'iris.johnson@email.com', 'Waitlist', 'You have been added to the waitlist for Dr. Sarah Chen on ' + today + '. We will notify you if a slot opens.', 'Queued'],
+    ];
+
+    seedNotifications(notifications);
+    console.log(`Seeded ${notifications.length} notifications`);
+  } else {
+    console.log(`Notifications table: ${notifCount} records`);
+  }
 }
 
 seedCoreData();
+seedOperationalData();
 
 console.log(`SQLite connected: ${dbPath}`);
 
