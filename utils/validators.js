@@ -74,6 +74,14 @@ function isValidTimeFormat(value) {
   return typeof value === 'string' && /^([01]\d|2[0-3]):([0-5]\d)$/.test(value);
 }
 
+function isValidTimeRange(startTime, endTime) {
+  if (!isValidTimeFormat(startTime) || !isValidTimeFormat(endTime)) return false;
+
+  const [startHour, startMinute] = startTime.split(':').map(Number);
+  const [endHour, endMinute] = endTime.split(':').map(Number);
+  return endHour > startHour || (endHour === startHour && endMinute > startMinute);
+}
+
 /**
  * Basic RFC-safe email format validation.
  * @param {string} email - Email string to validate
@@ -216,6 +224,7 @@ module.exports = {
   isValidStringLength,
   isValidTime,
   isValidTimeFormat,
+  isValidTimeRange,
   isValidEmail,
   isValidPhoneNumber,
   isValidUrl,
