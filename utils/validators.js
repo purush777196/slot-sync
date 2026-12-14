@@ -39,6 +39,11 @@ function isValidBoolean(value) {
   return typeof value === 'boolean';
 }
 
+function isValidNumber(value, allowDecimal = true) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return false;
+  return allowDecimal || Number.isSafeInteger(value);
+}
+
 /**
  * Checks if a time string is valid 24-hour HH:MM format (00:00 to 23:59).
  * @param {string} timeStr - Time string in HH:MM format
@@ -187,6 +192,7 @@ module.exports = {
   isValidDateRange,
   isValidArray,
   isValidBoolean,
+  isValidNumber,
   isValidTime,
   isValidEmail,
   isValidPhoneNumber,
