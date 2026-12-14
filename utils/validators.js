@@ -39,6 +39,12 @@ function isValidBoolean(value) {
   return typeof value === 'boolean';
 }
 
+function isValidEnumValue(value, allowedValues) {
+  return Array.isArray(allowedValues) &&
+    allowedValues.length > 0 &&
+    allowedValues.some(allowedValue => allowedValue === value);
+}
+
 /**
  * Checks if a time string is valid 24-hour HH:MM format (00:00 to 23:59).
  * @param {string} timeStr - Time string in HH:MM format
@@ -187,6 +193,7 @@ module.exports = {
   isValidDateRange,
   isValidArray,
   isValidBoolean,
+  isValidEnumValue,
   isValidTime,
   isValidEmail,
   isValidPhoneNumber,
