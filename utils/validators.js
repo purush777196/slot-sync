@@ -90,6 +90,29 @@ function parsePositiveInt(value, fieldName = 'ID') {
 }
 
 /**
+ * Parses page and limit values and calculates a safe result offset.
+ * @param {string|number|undefined} page - Requested page, defaulting to 1
+ * @param {string|number|undefined} limit - Requested page size, defaulting to 10
+ * @returns {{page: number, limit: number, offset: number}} Validated pagination values
+ * @throws {AppError} If either value is invalid, the limit exceeds 100, or the offset is unsafe
+ */
+function parsePaginationParams(page, limit) {
+  const parsedPage = page === undefined ? 1 : parsePositiveInt(page, 'page');
+  const parsedLimit = limit === undefined ? 10 : parsePositiveInt(limit, 'limit');
+
+  if (parsedLimit > 100) {
+    throw new AppError('Invalid limit', 400);
+  }
+
+  const offset = (parsedPage - 1) * parsedLimit;
+  if (!Number.isSafeInteger(offset)) {
+    throw new AppError('Invalid pagination offset', 400);
+  }
+
+  return { page: parsedPage, limit: parsedLimit, offset };
+}
+
+/**
  * Checks that every listed key exists in obj and is a non-empty string/number.
  * @param {Object} obj - Object to validate
  * @param {string[]} fields - Required field names
@@ -132,6 +155,7 @@ module.exports = {
   isValidEmail,
   isValidPhoneNumber,
   parsePositiveInt,
+  parsePaginationParams,
   requireFields,
   isPastDate,
 };
