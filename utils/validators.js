@@ -35,6 +35,15 @@ function isValidArray(value, allowEmpty = true) {
   return Array.isArray(value) && (allowEmpty || value.length > 0);
 }
 
+function isValidObject(value, allowEmpty = true) {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    (allowEmpty || Object.keys(value).length > 0)
+  );
+}
+
 /**
  * Checks if a time string is valid 24-hour HH:MM format (00:00 to 23:59).
  * @param {string} timeStr - Time string in HH:MM format
@@ -182,6 +191,7 @@ module.exports = {
   isValidDate,
   isValidDateRange,
   isValidArray,
+  isValidObject,
   isValidTime,
   isValidEmail,
   isValidPhoneNumber,
