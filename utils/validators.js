@@ -44,6 +44,20 @@ function isValidEmail(email) {
 }
 
 /**
+ * Checks whether a phone number contains 7 to 15 digits with supported formatting.
+ * @param {string} phone - Phone number with optional formatting
+ * @returns {boolean} True if valid, false otherwise
+ */
+function isValidPhoneNumber(phone) {
+  if (typeof phone !== 'string') return false;
+  const value = phone.trim();
+  if (!/^\+?[\d\s()-]+$/.test(value)) return false;
+
+  const digits = value.replace(/\D/g, '');
+  return digits.length >= 7 && digits.length <= 15;
+}
+
+/**
  * Parses and validates a positive integer ID.
  * @param {string|number} value - Value to parse
  * @param {string} fieldName - Field name for error message
@@ -102,6 +116,7 @@ module.exports = {
   isValidDate,
   isValidTime,
   isValidEmail,
+  isValidPhoneNumber,
   parsePositiveInt,
   requireFields,
   isPastDate,
