@@ -1,4 +1,5 @@
 require('./database');
+const db = require('./database');
 
 const express = require('express');
 const path = require('path');
@@ -6,10 +7,47 @@ const path = require('path');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+app.use((req, res, next) => {
+  const start = process.hrtime.bigint();
+  res.on('finish', () => {
+    const durationMs = Number(process.hrtime.bigint() - start) / 1e6;
+    console.log(`[${req.method}] ${req.originalUrl} -> ${res.statusCode} (${durationMs.toFixed(0)}ms)`);
+  });
+  next();
+});
+
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
+app.get('/api/health', (req, res) => {
+  try {
+    db.prepare('SELECT 1').get();
+
+    const counts = {
+      providers: db.prepare('SELECT COUNT(*) as count FROM providers').get().count,
+      services: db.prepare('SELECT COUNT(*) as count FROM services').get().count,
+      appointments: db.prepare('SELECT COUNT(*) as count FROM appointments').get().count,
+      waitlist: db.prepare('SELECT COUNT(*) as count FROM waitlist').get().count,
+      notifications: db.prepare('SELECT COUNT(*) as count FROM notifications').get().count,
+    };
+
+    res.json({
+      status: 'ok',
+      database: 'connected',
+      uptimeSeconds: Math.floor(process.uptime()),
+      timestamp: new Date().toISOString(),
+      counts,
+    });
+  } catch (err) {
+    console.error('Health check failed:', err);
+    res.status(500).json({ status: 'error', database: 'disconnected' });
+  }
 });
 
 if (require.main === module) {
