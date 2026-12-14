@@ -56,6 +56,19 @@ function isNegativeNumber(value) {
   return typeof value === 'number' && Number.isFinite(value) && value < 0;
 }
 
+function isValidCurrencyAmount(value) {
+  const amountPattern = /^\d+(?:\.\d{1,2})?$/;
+
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value <= 0) return false;
+    return Number.isInteger(value) || amountPattern.test(String(value));
+  }
+
+  return typeof value === 'string' &&
+    amountPattern.test(value) &&
+    Number(value) > 0;
+}
+
 function isValidStringLength(value, minLength, maxLength) {
   if (typeof value !== 'string') return false;
   if (
@@ -232,6 +245,7 @@ module.exports = {
   isValidBoolean,
   isNonEmptyString,
   isNegativeNumber,
+  isValidCurrencyAmount,
   isValidStringLength,
   isValidTime,
   isValidTimeFormat,
