@@ -31,6 +31,10 @@ function isValidDateRange(startDate, endDate) {
   return startDate <= endDate;
 }
 
+function isValidArray(value, allowEmpty = true) {
+  return Array.isArray(value) && (allowEmpty || value.length > 0);
+}
+
 /**
  * Checks if a time string is valid 24-hour HH:MM format (00:00 to 23:59).
  * @param {string} timeStr - Time string in HH:MM format
@@ -177,6 +181,7 @@ function isPastDate(dateStr) {
 module.exports = {
   isValidDate,
   isValidDateRange,
+  isValidArray,
   isValidTime,
   isValidEmail,
   isValidPhoneNumber,
