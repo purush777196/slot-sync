@@ -1,118 +1,478 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SlotSync — Book an Appointment</title>
-  <link rel="stylesheet" href="/styles.css" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Client Portal - SlotSync</title>
+  <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <header class="navbar">
-    <div class="nav-container">
-      <a href="/" class="brand">
-        <span class="brand-badge">S</span>
-        <span>SlotSync</span>
-      </a>
-      <nav class="nav-links">
-        <a href="/" class="nav-link active">Book Appointment</a>
-        <a href="/provider.html" class="nav-link">Provider Dashboard</a>
-      </nav>
-    </div>
-  </header>
+  <script src="js/nav.js"></script>
 
-  <main class="container">
-    <div class="page-header">
-      <h1>Book Your Appointment</h1>
-      <p>Choose a provider, pick a date, and reserve an available time slot in seconds.</p>
+  <main class="main-container">
+    <header class="page-header">
+      <h1 class="page-title">Client Portal</h1>
+      <p class="page-subtitle">Book appointments, view available slots, and manage your bookings</p>
+    </header>
+
+    <div class="alert alert-info" id="bookingAlert" style="display: none;">
+      <svg class="alert-icon" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a9.065 9.065 0 0114.823 0 .073.073 0 01-.023.112l-3.086 2.16a1 1 0 01-.742.11v4.08a3.189 3.189 0 01-3.191 3.191H7.48a3.189 3.189 0 01-3.191-3.191V13.45a1 1 0 01.113-.888l3.087-2.16a.073.073 0 01.115-.023 9.04 9.04 0 003.809-1.733z" /><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+      <div class="alert-content">
+        <div class="alert-title" id="alertTitle"></div>
+        <div class="alert-message" id="alertMessage"></div>
+      </div>
     </div>
 
-    <div class="grid-two">
-      <!-- Left column: Provider, Date & Time Slots -->
-      <div>
-        <section class="card">
-          <h2 class="card-title">
-            <span><span class="step-badge">1</span>Select Provider &amp; Date</span>
-          </h2>
+    <section class="panel" aria-labelledby="providerSelectTitle">
+      <div class="panel-header">
+        <h2 class="panel-title" id="providerSelectTitle">Select a Provider</h2>
+      </div>
+      <div class="panel-body">
+        <div class="provider-selector" id="providerSelector" role="group" aria-label="Choose a provider">
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="dateSelectTitle">
+      <div class="panel-header">
+        <h2 class="panel-title" id="dateSelectTitle">Choose a Date</h2>
+      </div>
+      <div class="panel-body">
+        <div class="date-picker">
+          <label for="datePicker">Date:</label>
+          <input type="date" id="datePicker" class="form-input" style="max-width: 200px;">
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="slotsTitle">
+      <div class="panel-header">
+        <h2 class="panel-title" id="slotsTitle">Available Slots</h2>
+        <span class="badge badge-info" id="slotCount">0 slots available</span>
+      </div>
+      <div class="panel-body">
+        <div class="slot-grid" id="slotGrid" role="listbox" aria-label="Available time slots">
+          <div class="empty-state" id="emptySlots">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" /></svg>
+            <p class="empty-state-title">Select a provider and date</p>
+            <p>Choose a provider and date to see available time slots</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="bookingFormTitle">
+      <div class="panel-header">
+        <h2 class="panel-title" id="bookingFormTitle">Book Appointment</h2>
+      </div>
+      <div class="panel-body">
+        <form id="bookingForm" class="hidden">
+          <input type="hidden" id="bookingProviderId">
+          <input type="hidden" id="bookingDate">
+          <input type="hidden" id="bookingTimeSlot">
 
           <div class="form-row">
             <div class="form-group">
-              <label for="providerSelect">Provider</label>
-              <select id="providerSelect" required>
-                <option value="">Loading providers...</option>
-              </select>
+              <label for="clientName" class="form-label">Full Name *</label>
+              <input type="text" id="clientName" class="form-input" placeholder="Enter your name" required>
             </div>
-
             <div class="form-group">
-              <label for="dateInput">Date</label>
-              <input type="date" id="dateInput" required />
+              <label for="clientEmail" class="form-label">Email *</label>
+              <input type="email" id="clientEmail" class="form-input" placeholder="Enter your email" required>
             </div>
           </div>
 
-          <div id="providerInfo" class="provider-meta hidden"></div>
-        </section>
-
-        <section class="card">
-          <h2 class="card-title">
-            <span><span class="step-badge">2</span>Available Time Slots</span>
-            <span id="slotsCount" class="subtext"></span>
-          </h2>
-
-          <div id="slotsContainer">
-            <div class="empty-state">Select a provider and date to view available slots.</div>
+          <div class="form-group">
+            <label for="serviceSelect" class="form-label">Service *</label>
+            <select id="serviceSelect" class="form-select" required>
+              <option value="">Select a service</option>
+            </select>
           </div>
 
-          <div class="slots-legend">
-            <span>Click an available time to select it.</span>
-            <span>Crossed-out times are already booked.</span>
+          <div class="form-group">
+            <label for="bookingNotes" class="form-label">Notes (optional)</label>
+            <textarea id="bookingNotes" class="form-textarea" rows="3" placeholder="Any special requests or notes for the provider"></textarea>
           </div>
-        </section>
+
+          <div class="flex gap-2 justify-end">
+            <button type="button" class="btn btn-secondary" id="cancelBooking">Cancel</button>
+            <button type="submit" class="btn btn-primary">Confirm Booking</button>
+          </div>
+        </form>
+
+        <div class="text-center" id="selectSlotPrompt">
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width: 48px; height: 48px; margin-bottom: 1rem; opacity: 0.5;"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016 2.292v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6-2.292m0-14.25v14.25" /></svg>
+          <p class="empty-state-title">Select an available time slot</p>
+          <p>Click on a green available slot above to start booking</p>
+        </div>
       </div>
+    </section>
 
-      <!-- Right column: Booking Details Form & Confirmation -->
-      <div>
-        <section class="card">
-          <h2 class="card-title">
-            <span><span class="step-badge">3</span>Confirm Booking</span>
-          </h2>
-
-          <div id="selectionSummary" class="selection-summary empty">
-            No time slot selected yet. Pick a slot from the left to continue.
-          </div>
-
-          <form id="bookingForm">
-            <div class="form-group">
-              <label for="clientName">Your Name</label>
-              <input
-                type="text"
-                id="clientName"
-                placeholder="e.g. Jordan Taylor"
-                autocomplete="name"
-                required
-              />
-            </div>
-
-            <div class="form-group">
-              <label for="clientEmail">Email Address</label>
-              <input
-                type="email"
-                id="clientEmail"
-                placeholder="e.g. jordan@example.com"
-                autocomplete="email"
-                required
-              />
-            </div>
-
-            <button type="submit" id="bookBtn" class="btn btn-primary" disabled>
-              Confirm Appointment
-            </button>
-          </form>
-
-          <div id="bookingFeedback" class="alert hidden" role="status" aria-live="polite"></div>
-        </section>
+    <section class="panel" aria-labelledby="myBookingsTitle">
+      <div class="panel-header">
+        <h2 class="panel-title" id="myBookingsTitle">My Bookings</h2>
       </div>
-    </div>
+      <div class="panel-body">
+        <div class="form-group">
+          <label for="lookupEmail" class="form-label">Enter your email to view bookings</label>
+          <div class="flex gap-2" style="max-width: 400px;">
+            <input type="email" id="lookupEmail" class="form-input" placeholder="your@email.com">
+            <button type="button" class="btn btn-primary" id="lookupBookings">Lookup</button>
+          </div>
+        </div>
+
+        <div class="table-container" id="bookingsTableContainer" style="display: none;">
+          <table class="table" id="bookingsTable">
+            <thead>
+              <tr>
+                <th>Provider</th>
+                <th>Specialty</th>
+                <th>Date</th>
+                <th>Time</th>
+                <th>Service</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="bookingsTableBody">
+            </tbody>
+          </table>
+        </div>
+
+        <div class="empty-state" id="noBookings" style="display: none;">
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3v11.25A2.25 2.25 0 006 16.5h2.25M3.75 3h-1.5m1.5 0h16.5m-16.5 0a2.25 2.25 0 012.25-2.25h1.5a2.25 2.25 0 012.25 2.25m-1.5 11.25V3.75A2.25 2.25 0 0022.5 1.5H24m-1.5 11.25a2.25 2.25 0 002.25-2.25v-1.5m0 0A2.25 2.25 0 0124 8.25h-1.5m-6 0h.75m.75 0H18" /></svg>
+          <p class="empty-state-title">No bookings found</p>
+          <p>Enter your email above to check for existing appointments</p>
+        </div>
+      </div>
+    </section>
   </main>
 
-  <script src="/app.js"></script>
+  <div class="modal-overlay" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title" id="confirmModalTitle">Confirm Booking</h3>
+        <button class="modal-close" id="closeConfirmModal" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body" id="confirmModalBody">
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="cancelConfirmModal">Cancel</button>
+        <button type="button" class="btn btn-primary" id="confirmBookingBtn">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/mock-data.js"></script>
+  <script>
+    // Client Portal Logic
+    let selectedProviderId = null;
+    let selectedDate = null;
+    let selectedTimeSlot = null;
+    let selectedSlotButton = null;
+
+    const providerSelector = document.getElementById('providerSelector');
+    const datePicker = document.getElementById('datePicker');
+    const slotGrid = document.getElementById('slotGrid');
+    const emptySlots = document.getElementById('emptySlots');
+    const slotCount = document.getElementById('slotCount');
+    const bookingForm = document.getElementById('bookingForm');
+    const selectSlotPrompt = document.getElementById('selectSlotPrompt');
+    const serviceSelect = document.getElementById('serviceSelect');
+    const clientNameInput = document.getElementById('clientName');
+    const clientEmailInput = document.getElementById('clientEmail');
+    const bookingAlert = document.getElementById('bookingAlert');
+    const alertTitle = document.getElementById('alertTitle');
+    const alertMessage = document.getElementById('alertMessage');
+    const confirmModal = document.getElementById('confirmModal');
+    const confirmModalBody = document.getElementById('confirmModalBody');
+    const closeConfirmModal = document.getElementById('closeConfirmModal');
+    const cancelConfirmModal = document.getElementById('cancelConfirmModal');
+    const confirmBookingBtn = document.getElementById('confirmBookingBtn');
+    const cancelBooking = document.getElementById('cancelBooking');
+    const lookupEmail = document.getElementById('lookupEmail');
+    const lookupBookings = document.getElementById('lookupBookings');
+    const bookingsTableContainer = document.getElementById('bookingsTableContainer');
+    const bookingsTableBody = document.getElementById('bookingsTableBody');
+    const noBookings = document.getElementById('noBookings');
+
+    // Initialize date picker
+    const today = getTodayDateString();
+    datePicker.min = today;
+    datePicker.value = today;
+
+    // Render providers
+    function renderProviders() {
+      providerSelector.innerHTML = MOCK_DATA.providers.map(provider => `
+        <div class="provider-card" data-provider-id="${provider.id}" tabindex="0" role="button" aria-pressed="false">
+          <div class="provider-card-name">${provider.name}</div>
+          <div class="provider-card-specialty">${provider.specialty}</div>
+          <div class="provider-card-hours">${formatTime(provider.start_hour)}:00 - ${formatTime(provider.end_hour)}:00 • ${provider.slot_duration}min slots</div>
+        </div>
+      `).join('');
+
+      providerSelector.querySelectorAll('.provider-card').forEach(card => {
+        card.addEventListener('click', () => selectProvider(parseInt(card.dataset.providerId)));
+        card.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            selectProvider(parseInt(card.dataset.providerId));
+          }
+        });
+      });
+    }
+
+    function formatTime(hour) {
+      return String(hour).padStart(2, '0');
+    }
+
+    function selectProvider(providerId) {
+      selectedProviderId = providerId;
+      providerSelector.querySelectorAll('.provider-card').forEach(card => {
+        const isActive = parseInt(card.dataset.providerId) === providerId;
+        card.classList.toggle('active', isActive);
+        card.setAttribute('aria-pressed', isActive);
+      });
+      renderSlots();
+      updateServiceOptions();
+    }
+
+    function updateServiceOptions() {
+      const provider = getProviderById(selectedProviderId);
+      if (!provider) return;
+
+      const services = MOCK_DATA.services.filter(s => s.provider_ids.includes(provider.id));
+      serviceSelect.innerHTML = '<option value="">Select a service</option>' +
+        services.map(s => `<option value="${s.id}">${s.name} - $${s.price} (${s.duration}min)</option>`).join('');
+    }
+
+    function renderSlots() {
+      if (!selectedProviderId || !selectedDate) {
+        slotGrid.innerHTML = '';
+        emptySlots.style.display = 'block';
+        slotCount.textContent = '0 slots available';
+        return;
+      }
+
+      const slots = getAvailableSlots(selectedProviderId, selectedDate);
+      const availableCount = slots.filter(s => s.available).length;
+
+      slotCount.textContent = `${availableCount} of ${slots.length} slots available`;
+
+      if (slots.length === 0) {
+        slotGrid.innerHTML = '';
+        emptySlots.style.display = 'block';
+        emptySlots.querySelector('.empty-state-title').textContent = 'No slots available';
+        emptySlots.querySelector('p:last-child').textContent = 'This provider has no working hours configured';
+        return;
+      }
+
+      emptySlots.style.display = 'none';
+      slotGrid.innerHTML = slots.map(slot => `
+        <button class="slot-btn ${slot.available ? 'available' : 'booked'}"
+                data-time="${slot.time}"
+                data-available="${slot.available}"
+                role="option"
+                aria-selected="false"
+                ${!slot.available ? 'disabled' : ''}
+                tabindex="${slot.available ? '0' : '-1'}">
+          <span class="slot-time">${slot.label}</span>
+          <span class="slot-status">${slot.available ? 'Available' : 'Booked'}</span>
+        </button>
+      `).join('');
+
+      slotGrid.querySelectorAll('.slot-btn.available').forEach(btn => {
+        btn.addEventListener('click', () => selectTimeSlot(btn));
+        btn.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            selectTimeSlot(btn);
+          }
+        });
+      });
+    }
+
+    function selectTimeSlot(button) {
+      if (selectedSlotButton) {
+        selectedSlotButton.classList.remove('selected');
+        selectedSlotButton.setAttribute('aria-selected', 'false');
+      }
+      selectedSlotButton = button;
+      selectedTimeSlot = button.dataset.time;
+      button.classList.add('selected');
+      button.setAttribute('aria-selected', 'true');
+      showBookingForm();
+    }
+
+    function showBookingForm() {
+      selectSlotPrompt.style.display = 'none';
+      bookingForm.classList.remove('hidden');
+      document.getElementById('bookingProviderId').value = selectedProviderId;
+      document.getElementById('bookingDate').value = selectedDate;
+      document.getElementById('bookingTimeSlot').value = selectedTimeSlot;
+    }
+
+    function hideBookingForm() {
+      selectSlotPrompt.style.display = 'block';
+      bookingForm.classList.add('hidden');
+      if (selectedSlotButton) {
+        selectedSlotButton.classList.remove('selected');
+        selectedSlotButton.setAttribute('aria-selected', 'false');
+        selectedSlotButton = null;
+        selectedTimeSlot = null;
+      }
+    }
+
+    function showAlert(type, title, message) {
+      alertTitle.textContent = title;
+      alertMessage.textContent = message;
+      bookingAlert.className = `alert alert-${type}`;
+      bookingAlert.style.display = 'flex';
+      setTimeout(() => {
+        bookingAlert.style.display = 'none';
+      }, 5000);
+    }
+
+    function showConfirmModal() {
+      const provider = getProviderById(selectedProviderId);
+      const service = getServiceById(parseInt(serviceSelect.value));
+      const timeSlot = getAvailableSlots(selectedProviderId, selectedDate).find(s => s.time === selectedTimeSlot);
+
+      confirmModalBody.innerHTML = `
+        <dl style="display: grid; grid-template-columns: auto 1fr; gap: 0.5rem 1rem; font-size: 0.875rem;">
+          <dt style="color: var(--text-muted);">Provider:</dt><dd style="font-weight: 500;">${provider.name}</dd>
+          <dt style="color: var(--text-muted);">Specialty:</dt><dd>${provider.specialty}</dd>
+          <dt style="color: var(--text-muted);">Date:</dt><dd>${formatDisplayDate(selectedDate)}</dd>
+          <dt style="color: var(--text-muted);">Time:</dt><dd>${timeSlot?.label || selectedTimeSlot}</dd>
+          <dt style="color: var(--text-muted);">Service:</dt><dd>${service?.name || 'Not selected'}</dd>
+          <dt style="color: var(--text-muted);">Price:</dt><dd>${service ? '$' + service.price : 'N/A'}</dd>
+          <dt style="color: var(--text-muted);">Name:</dt><dd>${clientNameInput.value}</dd>
+          <dt style="color: var(--text-muted);">Email:</dt><dd>${clientEmailInput.value}</dd>
+        </dl>
+      `;
+      confirmModal.classList.add('active');
+    }
+
+    function hideConfirmModal() {
+      confirmModal.classList.remove('active');
+    }
+
+    function formatDisplayDate(dateStr) {
+      const date = new Date(dateStr + 'T00:00:00');
+      return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+    }
+
+    // Event Listeners
+    datePicker.addEventListener('change', () => {
+      selectedDate = datePicker.value;
+      renderSlots();
+      hideBookingForm();
+    });
+
+    bookingForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!serviceSelect.value) {
+        showAlert('warning', 'Missing Service', 'Please select a service');
+        serviceSelect.focus();
+        return;
+      }
+      showConfirmModal();
+    });
+
+    cancelBooking.addEventListener('click', hideBookingForm);
+
+    closeConfirmModal.addEventListener('click', hideConfirmModal);
+    cancelConfirmModal.addEventListener('click', hideConfirmModal);
+
+    confirmBookingBtn.addEventListener('click', () => {
+      // In real app, this would call API
+      const appointment = {
+        id: Date.now(),
+        provider_id: selectedProviderId,
+        client_name: clientNameInput.value,
+        client_email: clientEmailInput.value,
+        date: selectedDate,
+        time_slot: selectedTimeSlot,
+        status: 'Confirmed',
+        service_id: parseInt(serviceSelect.value)
+      };
+      MOCK_DATA.appointments.push(appointment);
+      showAlert('success', 'Booking Confirmed!', `Your appointment has been booked for ${formatDisplayDate(selectedDate)} at ${selectedTimeSlot}`);
+      hideConfirmModal();
+      hideBookingForm();
+      clientNameInput.value = '';
+      clientEmailInput.value = '';
+      serviceSelect.value = '';
+      renderSlots();
+    });
+
+    // My Bookings Lookup
+    lookupBookings.addEventListener('click', () => {
+      const email = lookupEmail.value.trim().toLowerCase();
+      if (!email) {
+        showAlert('warning', 'Enter Email', 'Please enter your email address');
+        return;
+      }
+      const bookings = getAppointmentsByClientEmail(email);
+      if (bookings.length === 0) {
+        bookingsTableContainer.style.display = 'none';
+        noBookings.style.display = 'block';
+        return;
+      }
+      noBookings.style.display = 'none';
+      bookingsTableContainer.style.display = 'block';
+      bookingsTableBody.innerHTML = bookings.map(booking => {
+        const provider = getProviderById(booking.provider_id);
+        const service = getServiceById(booking.service_id);
+        return `
+          <tr>
+            <td>${provider?.name || 'Unknown'}</td>
+            <td>${provider?.specialty || ''}</td>
+            <td>${formatDisplayDate(booking.date)}</td>
+            <td>${formatTimeLabel(booking.time_slot)}</td>
+            <td>${service?.name || 'General Consultation'}</td>
+            <td><span class="badge badge-${getStatusClass(booking.status)}">${booking.status}</span></td>
+            <td>
+              <button class="btn btn-ghost btn-sm" onclick="cancelBookingById(${booking.id})">Cancel</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    });
+
+    function getStatusClass(status) {
+      switch (status) {
+        case 'Confirmed': return 'info';
+        case 'Completed': return 'success';
+        case 'Cancelled': return 'neutral';
+        default: return 'neutral';
+      }
+    }
+
+    function formatTimeLabel(time24) {
+      const [hours, mins] = time24.split(':').map(Number);
+      const period = hours >= 12 ? 'PM' : 'AM';
+      const hours12 = hours % 12 === 0 ? 12 : hours % 12;
+      return `${hours12}:${String(mins).padStart(2, '0')} ${period}`;
+    }
+
+    // Make cancelBookingById globally accessible
+    window.cancelBookingById = function(appointmentId) {
+      if (confirm('Are you sure you want to cancel this appointment?')) {
+        const appointment = MOCK_DATA.appointments.find(a => a.id === appointmentId);
+        if (appointment) {
+          appointment.status = 'Cancelled';
+          showAlert('success', 'Cancelled', 'Appointment has been cancelled');
+          lookupBookings.click();
+        }
+      }
+    };
+
+    // Initialize
+    renderProviders();
+    selectedDate = today;
+    datePicker.value = today;
+    renderSlots();
+  </script>
 </body>
 </html>

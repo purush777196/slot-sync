@@ -1,13 +1,12 @@
 {
   "name": "slot-sync",
   "version": "1.0.0",
-  "description": "SlotSync - Simple Smart Appointment Booking web app",
+  "description": "SlotSync - Smart Appointment Booking",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
   "dependencies": {
-    "better-sqlite3": "^11.8.1",
     "express": "^4.21.2"
   }
 }
