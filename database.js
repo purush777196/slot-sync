@@ -38,6 +38,37 @@ function seedCoreData() {
     )
   `);
 
+  // Create appointments table
+  db.exec(`
+    CREATE TABLE appointments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      booking_code TEXT NOT NULL UNIQUE,
+      provider_id INTEGER NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
+      service_id INTEGER REFERENCES services(id) ON DELETE SET NULL,
+      client_name TEXT NOT NULL,
+      client_email TEXT NOT NULL,
+      date TEXT NOT NULL,
+      time_slot TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'Confirmed' CHECK(status IN ('Confirmed', 'Completed', 'Cancelled', 'No-Show')),
+      queue_status TEXT NOT NULL DEFAULT 'Expected' CHECK(queue_status IN ('Expected', 'Waiting', 'In-Session', 'Completed')),
+      notes TEXT DEFAULT '',
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  // Partial unique index to prevent double-booking (active appointments only)
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_active_slot
+    ON appointments(provider_id, date, time_slot)
+    WHERE status != 'Cancelled'
+  `);
+
+  // Standard index for fast schedule lookups
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_appointments_date_provider
+    ON appointments(date, provider_id)
+  `);
+
   // Seed 4 providers matching frontend mock data
   const insertProvider = db.prepare(`
     INSERT INTO providers (name, specialty, start_hour, end_hour, slot_duration, buffer_minutes, active)
