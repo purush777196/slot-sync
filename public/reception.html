@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reception & Queue Desk - SlotSync</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <script src="js/nav.js"></script>
+
+  <main class="main-container">
+    <header class="page-header">
+      <h1 class="page-title">Reception & Queue Desk</h1>
+      <p class="page-subtitle">Manage daily schedule, check-in queue, and walk-in bookings</p>
+    </header>
+
+    <div class="alert alert-info" id="receptionAlert" style="display: none;">
+      <svg class="alert-icon" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a9.065 9.065 0 0114.823 0 .073.073 0 01-.023.112l-3.086 2.16a1 1 0 01-.742.11v4.08a3.189 3.189 0 01-3.191 3.191H7.48a3.189 3.189 0 01-3.191-3.191V13.45a1 1 0 01.113-.888l3.087-2.16a.073.073 0 01.115-.023 9.04 9.04 0 003.809-1.733z" /><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+      <div class="alert-content">
+        <div class="alert-title" id="receptionAlertTitle"></div>
+        <div class="alert-message" id="receptionAlertMessage"></div>
+      </div>
+    </div>
+
+    <section class="panel" aria-labelledby="dateSelectTitle">
+      <div class="panel-header">
+        <h2 class="panel-title" id="dateSelectTitle">Date</h2>
+        <div class="panel-actions">
+          <label class="date-picker" style="margin-bottom: 0;">
+            <input type="date" id="receptionDate" class="form-input" style="max-width: 180px;">
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="multiProviderTitle">
+      <div class="panel-header">
+        <h2 class="panel-title" id="multiProviderTitle">Multi-Provider Daily Schedule</h2>
+      </div>
+      <div class="panel-body">
+        <div class="table-container">
+          <table class="table" id="multiProviderTable">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Dr. Sarah Chen<br><small>Dermatology</small></th>
+                <th>Dr. Marcus Johnson<br><small>Cardiology</small></th>
+                <th>Dr. Emily Rodriguez<br><small>Pediatrics</small></th>
+                <th>Dr. James Park<br><small>Orthopedics</small></th>
+              </tr>
+            </thead>
+            <tbody id="multiProviderBody">
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="queueTitle">
+      <div class="panel-header">
+        <h2 class="panel-title" id="queueTitle">Live Check-In Queue</h2>
+      </div>
+      <div class="panel-body">
+        <div class="queue-columns" id="queueColumns">
+          <div class="queue-column">
+            <div class="queue-column-header expected">
+              Expected
+              <span class="queue-count" id="expectedCount">0</span>
+            </div>
+            <div class="queue-list" id="expectedQueue"></div>
+          </div>
+          <div class="queue-column">
+            <div class="queue-column-header waiting">
+              Waiting
+              <span class="queue-count" id="waitingCount">0</span>
+            </div>
+            <div class="queue-list" id="waitingQueue"></div>
+          </div>
+          <div class="queue-column">
+            <div class="queue-column-header in-session">
+              In-Session
+              <span class="queue-count" id="inSessionCount">0</span>
+            </div>
+            <div class="queue-list" id="inSessionQueue"></div>
+          </div>
+          <div class="queue-column">
+            <div class="queue-column-header completed">
+              Completed
+              <span class="queue-count" id="completedCount">0</span>
+            </div>
+            <div class="queue-list" id="completedQueue"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="walkInTitle">
+      <div class="panel-header">
+        <h2 class="panel-title" id="walkInTitle">Walk-In Quick Book</h2>
+      </div>
+      <div class="panel-body">
+        <form id="walkInForm">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="walkInProvider" class="form-label">Provider *</label>
+              <select id="walkInProvider" class="form-select" required>
+                <option value="">Select provider</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="walkInService" class="form-label">Service *</label>
+              <select id="walkInService" class="form-select" required>
+                <option value="">Select service</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="walkInName" class="form-label">Patient Name *</label>
+              <input type="text" id="walkInName" class="form-input" placeholder="Patient name" required>
+            </div>
+            <div class="form-group">
+              <label for="walkInEmail" class="form-label">Email *</label>
+              <input type="email" id="walkInEmail" class="form-input" placeholder="patient@email.com" required>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="walkInTime" class="form-label">Time Slot *</label>
+              <select id="walkInTime" class="form-select" required>
+                <option value="">Select time</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="walkInStatus" class="form-label">Initial Status</label>
+              <select id="walkInStatus" class="form-select">
+                <option value="Confirmed">Confirmed</option>
+                <option value="Waiting">Waiting</option>
+                <option value="In-Session">In Session</option>
+              </select>
+            </div>
+          </div>
+          <div class="flex gap-2 justify-end">
+            <button type="submit" class="btn btn-primary">Quick Book Walk-In</button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal-overlay" id="queueActionModal" role="dialog" aria-modal="true" aria-labelledby="queueActionModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title" id="queueActionModalTitle">Queue Action</h3>
+        <button class="modal-close" id="closeQueueActionModal" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body" id="queueActionModalBody">
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="cancelQueueActionModal">Cancel</button>
+        <button type="button" class="btn btn-primary" id="confirmQueueActionBtn">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/mock-data.js"></script>
+  <script>
+    // Reception & Queue Desk Logic
+    let selectedDate = null;
+    let currentQueueAction = null;
+    let currentAppointmentId = null;
+
+    const receptionDate = document.getElementById('receptionDate');
+    const multiProviderBody = document.getElementById('multiProviderBody');
+    const walkInProvider = document.getElementById('walkInProvider');
+    const walkInService = document.getElementById('walkInService');
+    const walkInTime = document.getElementById('walkInTime');
+    const walkInForm = document.getElementById('walkInForm');
+    const receptionAlert = document.getElementById('receptionAlert');
+    const receptionAlertTitle = document.getElementById('receptionAlertTitle');
+    const receptionAlertMessage = document.getElementById('receptionAlertMessage');
+    const queueActionModal = document.getElementById('queueActionModal');
+    const queueActionModalBody = document.getElementById('queueActionModalBody');
+    const closeQueueActionModal = document.getElementById('closeQueueActionModal');
+    const cancelQueueActionModal = document.getElementById('cancelQueueActionModal');
+    const confirmQueueActionBtn = document.getElementById('confirmQueueActionBtn');
+
+    // Initialize date
+    const today = getTodayDateString();
+    receptionDate.min = today;
+    receptionDate.value = today;
+    selectedDate = today;
+
+    function showReceptionAlert(type, title, message) {
+      receptionAlertTitle.textContent = title;
+      receptionAlertMessage.textContent = message;
+      receptionAlert.className = `alert alert-${type}`;
+      receptionAlert.style.display = 'flex';
+      setTimeout(() => receptionAlert.style.display = 'none', 5000);
+    }
+
+    function formatTimeLabel(time24) {
+      const [hours, mins] = time24.split(':').map(Number);
+      const period = hours >= 12 ? 'PM' : 'AM';
+      const hours12 = hours % 12 === 0 ? 12 : hours % 12;
+      return `${hours12}:${String(mins).padStart(2, '0')} ${period}`;
+    }
+
+    function formatDisplayDate(dateStr) {
+      const date = new Date(dateStr + 'T00:00:00');
+      return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+    }
+
+    function renderMultiProviderSchedule() {
+      const providers = MOCK_DATA.providers;
+      const allSlots = new Set();
+
+      // Collect all unique time slots across all providers
+      providers.forEach(p => {
+        const slots = generateProviderSlots(p);
+        slots.forEach(s => allSlots.add(s.time));
+      });
+
+      const sortedSlots = Array.from(allSlots).sort();
+
+      multiProviderBody.innerHTML = sortedSlots.map(time => {
+        const label = formatTimeLabel(time);
+        let row = `<tr><td><strong>${label}</strong></td>`;
+
+        providers.forEach(provider => {
+          const appointments = getAppointmentsForProviderDate(provider.id, selectedDate);
+          const appt = appointments.find(a => a.time_slot === time);
+          const providerSlots = generateProviderSlots(provider);
+          const isValidSlot = providerSlots.some(s => s.time === time);
+
+          if (!isValidSlot) {
+            row += '<td style="background: var(--bg); color: var(--text-muted);">—</td>';
+          } else if (appt) {
+            const statusClass = getStatusClass(appt.status);
+            row += `<td><span class="badge badge-${statusClass}" style="font-size: 0.7rem;">${appt.client_name}<br>${appt.status}</span></td>`;
+          } else {
+            row += '<td style="color: var(--success); font-size: 0.75rem;">Available</td>';
+          }
+        });
+
+        row += '</tr>';
+        return row;
+      }).join('');
+    }
+
+    function getStatusClass(status) {
+      switch (status) {
+        case 'Confirmed': return 'info';
+        case 'Waiting': return 'warning';
+        case 'In-Session': return 'success';
+        case 'Completed': return 'neutral';
+        case 'Cancelled': return 'danger';
+        default: return 'neutral';
+      }
+    }
+
+    function renderQueue() {
+      const appointments = MOCK_DATA.appointments.filter(a => a.date === selectedDate);
+      const statusGroups = {
+        expected: appointments.filter(a => a.status === 'Confirmed'),
+        waiting: appointments.filter(a => a.status === 'Waiting'),
+        inSession: appointments.filter(a => a.status === 'In-Session'),
+        completed: appointments.filter(a => a.status === 'Completed')
+      };
+
+      // Update counts
+      document.getElementById('expectedCount').textContent = statusGroups.expected.length;
+      document.getElementById('waitingCount').textContent = statusGroups.waiting.length;
+      document.getElementById('inSessionCount').textContent = statusGroups.inSession.length;
+      document.getElementById('completedCount').textContent = statusGroups.completed.length;
+
+      // Render each queue
+      renderQueueList('expectedQueue', statusGroups.expected, 'expected');
+      renderQueueList('waitingQueue', statusGroups.waiting, 'waiting');
+      renderQueueList('inSessionQueue', statusGroups.inSession, 'inSession');
+      renderQueueList('completedQueue', statusGroups.completed, 'completed');
+    }
+
+    function renderQueueList(containerId, appointments, currentStatus) {
+      const container = document.getElementById(containerId);
+      if (appointments.length === 0) {
+        container.innerHTML = '<p style="padding: 1rem; color: var(--text-muted); font-size: 0.8125rem; text-align: center;">No patients</p>';
+        return;
+      }
+
+      container.innerHTML = appointments.map(appt => {
+        const provider = getProviderById(appt.provider_id);
+        const service = getServiceById(appt.service_id);
+        const nextStatuses = getNextStatuses(currentStatus);
+
+        return `
+          <div class="queue-item">
+            <div class="queue-item-header">
+              <span class="queue-item-name">${appt.client_name}</span>
+              <span class="queue-item-time">${formatTimeLabel(appt.time_slot)}</span>
+            </div>
+            <div class="queue-item-meta">
+              <span>${provider?.name || 'Unknown'}</span>
+              <span>${service?.name || 'Consultation'}</span>
+            </div>
+            <div class="queue-actions">
+              ${nextStatuses.map(s => `
+                <button class="btn btn-${getStatusBtnClass(s)} btn-sm" onclick="openQueueActionModal(${appt.id}, '${s}')">
+                  ${s}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function getNextStatuses(currentStatus) {
+      const flows = {
+        expected: ['Waiting', 'Cancelled'],
+        waiting: ['In-Session', 'Cancelled'],
+        inSession: ['Completed', 'Cancelled'],
+        completed: []
+      };
+      return flows[currentStatus] || [];
+    }
+
+    function getStatusBtnClass(status) {
+      switch (status) {
+        case 'Waiting': return 'warning';
+        case 'In-Session': return 'success';
+        case 'Completed': return 'primary';
+        case 'Cancelled': return 'danger';
+        default: return 'secondary';
+      }
+    }
+
+    function openQueueActionModal(appointmentId, newStatus) {
+      currentAppointmentId = appointmentId;
+      currentQueueAction = newStatus;
+
+      const appt = MOCK_DATA.appointments.find(a => a.id === appointmentId);
+      if (!appt) return;
+
+      const provider = getProviderById(appt.provider_id);
+      queueActionModalBody.innerHTML = `
+        <p style="margin-bottom: 1rem;">Update appointment status for:</p>
+        <dl style="display: grid; grid-template-columns: auto 1fr; gap: 0.5rem 1rem; font-size: 0.875rem;">
+          <dt style="color: var(--text-muted);">Patient:</dt><dd style="font-weight: 500;">${appt.client_name}</dd>
+          <dt style="color: var(--text-muted);">Provider:</dt><dd>${provider?.name || 'Unknown'}</dd>
+          <dt style="color: var(--text-muted);">Time:</dt><dd>${formatTimeLabel(appt.time_slot)}</dd>
+          <dt style="color: var(--text-muted);">Current Status:</dt><dd><span class="badge badge-${getStatusClass(appt.status)}">${appt.status}</span></dd>
+          <dt style="color: var(--text-muted);">New Status:</dt><dd><span class="badge badge-${getStatusClass(newStatus)}">${newStatus}</span></dd>
+        </dl>
+      `;
+      queueActionModal.classList.add('active');
+    }
+
+    function closeQueueActionModalFn() {
+      queueActionModal.classList.remove('active');
+      currentAppointmentId = null;
+      currentQueueAction = null;
+    }
+
+    function confirmQueueAction() {
+      if (!currentAppointmentId || !currentQueueAction) return;
+
+      const appointment = MOCK_DATA.appointments.find(a => a.id === currentAppointmentId);
+      if (appointment) {
+        const oldStatus = appointment.status;
+        appointment.status = currentQueueAction;
+        showReceptionAlert('success', 'Status Updated', `${appointment.client_name}: ${oldStatus} → ${currentQueueAction}`);
+        renderQueue();
+        renderMultiProviderSchedule();
+      }
+      closeQueueActionModalFn();
+    }
+
+    function populateWalkInForm() {
+      // Populate providers
+      walkInProvider.innerHTML = '<option value="">Select provider</option>' +
+        MOCK_DATA.providers.map(p => `<option value="${p.id}">${p.name} (${p.specialty})</option>`).join('');
+
+      // Reset dependent selects
+      walkInService.innerHTML = '<option value="">Select service</option>';
+      walkInTime.innerHTML = '<option value="">Select time</option>';
+    }
+
+    walkInProvider.addEventListener('change', () => {
+      const providerId = parseInt(walkInProvider.value);
+      if (!providerId) {
+        walkInService.innerHTML = '<option value="">Select service</option>';
+        walkInTime.innerHTML = '<option value="">Select time</option>';
+        return;
+      }
+
+      const provider = getProviderById(providerId);
+      const services = MOCK_DATA.services.filter(s => s.provider_ids.includes(providerId));
+      walkInService.innerHTML = '<option value="">Select service</option>' +
+        services.map(s => `<option value="${s.id}">${s.name} ($${s.price})</option>`).join('');
+
+      const slots = getAvailableSlots(providerId, selectedDate);
+      walkInTime.innerHTML = '<option value="">Select time</option>' +
+        slots.filter(s => s.available).map(s => `<option value="${s.time}">${s.label}</option>`).join('');
+    });
+
+    walkInForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+
+      const providerId = parseInt(walkInProvider.value);
+      const serviceId = parseInt(walkInService.value);
+      const timeSlot = walkInTime.value;
+      const status = walkInForm.querySelector('#walkInStatus').value;
+
+      if (!providerId || !serviceId || !timeSlot) {
+        showReceptionAlert('warning', 'Missing Fields', 'Please fill in all required fields');
+        return;
+      }
+
+      const appointment = {
+        id: Date.now(),
+        provider_id: providerId,
+        client_name: walkInForm.querySelector('#walkInName').value,
+        client_email: walkInForm.querySelector('#walkInEmail').value,
+        date: selectedDate,
+        time_slot: timeSlot,
+        status: status,
+        service_id: serviceId
+      };
+
+      MOCK_DATA.appointments.push(appointment);
+      showReceptionAlert('success', 'Walk-In Booked', `${appointment.client_name} booked with ${getProviderById(providerId).name} at ${formatTimeLabel(timeSlot)}`);
+      walkInForm.reset();
+      populateWalkInForm();
+      renderQueue();
+      renderMultiProviderSchedule();
+    });
+
+    receptionDate.addEventListener('change', () => {
+      selectedDate = receptionDate.value;
+      renderMultiProviderSchedule();
+      renderQueue();
+      populateWalkInForm();
+    });
+
+    closeQueueActionModal.addEventListener('click', closeQueueActionModalFn);
+    cancelQueueActionModal.addEventListener('click', closeQueueActionModalFn);
+    confirmQueueActionBtn.addEventListener('click', confirmQueueAction);
+
+    // Make openQueueActionModal globally accessible
+    window.openQueueActionModal = openQueueActionModal;
+
+    // Initialize
+    populateWalkInForm();
+    renderMultiProviderSchedule();
+    renderQueue();
+  </script>
+</body>
+</html>
