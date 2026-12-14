@@ -31,6 +31,11 @@ function isValidDateRange(startDate, endDate) {
   return startDate <= endDate;
 }
 
+function isValidUUID(value) {
+  return typeof value === 'string' &&
+    /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(value);
+}
+
 function isValidArray(value, allowEmpty = true) {
   return Array.isArray(value) && (allowEmpty || value.length > 0);
 }
@@ -217,6 +222,7 @@ function isPastDate(dateStr) {
 module.exports = {
   isValidDate,
   isValidDateRange,
+  isValidUUID,
   isValidArray,
   isValidBoolean,
   isNonEmptyString,
