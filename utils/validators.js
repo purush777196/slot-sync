@@ -21,6 +21,17 @@ function isValidDate(dateStr) {
 }
 
 /**
+ * Checks whether both dates are valid and the end date is not before the start date.
+ * @param {string} startDate - Start date in YYYY-MM-DD format
+ * @param {string} endDate - End date in YYYY-MM-DD format
+ * @returns {boolean} True if the range is valid, false otherwise
+ */
+function isValidDateRange(startDate, endDate) {
+  if (!isValidDate(startDate) || !isValidDate(endDate)) return false;
+  return startDate <= endDate;
+}
+
+/**
  * Checks if a time string is valid 24-hour HH:MM format (00:00 to 23:59).
  * @param {string} timeStr - Time string in HH:MM format
  * @returns {boolean} True if valid time, false otherwise
@@ -100,6 +111,7 @@ function isPastDate(dateStr) {
 
 module.exports = {
   isValidDate,
+  isValidDateRange,
   isValidTime,
   isValidEmail,
   parsePositiveInt,
