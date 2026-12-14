@@ -36,6 +36,10 @@ function isValidUUID(value) {
     /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(value);
 }
 
+function isValidSortOrder(value) {
+  return typeof value === 'string' && /^(asc|desc)$/i.test(value);
+}
+
 function isValidArray(value, allowEmpty = true) {
   return Array.isArray(value) && (allowEmpty || value.length > 0);
 }
@@ -223,6 +227,7 @@ module.exports = {
   isValidDate,
   isValidDateRange,
   isValidUUID,
+  isValidSortOrder,
   isValidArray,
   isValidBoolean,
   isNonEmptyString,
