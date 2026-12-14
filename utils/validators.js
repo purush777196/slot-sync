@@ -93,6 +93,17 @@ function isValidPostalCode(value) {
   return typeof value === 'number' && Number.isInteger(value) && value >= 100000 && value <= 999999;
 }
 
+function isValidJSONString(value) {
+  if (typeof value !== 'string') return false;
+
+  try {
+    JSON.parse(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function isValidStringLength(value, minLength, maxLength) {
   if (typeof value !== 'string') return false;
   if (
@@ -272,6 +283,7 @@ module.exports = {
   isNegativeNumber,
   isValidCurrencyAmount,
   isValidPostalCode,
+  isValidJSONString,
   isValidStringLength,
   isValidTime,
   isValidTimeFormat,
