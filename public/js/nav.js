@@ -13,7 +13,8 @@ const ICONS = {
   chart: `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3v11.25A2.25 2.25 0 006 16.5h2.25M3.75 3h-1.5m1.5 0h16.5m-16.5 0a2.25 2.25 0 012.25-2.25h1.5a2.25 2.25 0 012.25 2.25m-1.5 11.25V3.75A2.25 2.25 0 0022.5 1.5H24m-1.5 11.25a2.25 2.25 0 002.25-2.25v-1.5m0 0A2.25 2.25 0 0124 8.25h-1.5m-6 0h.75m.75 0H18" /></svg>`,
   bell: `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75v.75a8.967 8.967 0 01-1.109 7.322 23.847 23.847 0 005.454 1.31M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>`,
   sun: `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773l-1.591-1.591M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" /></svg>`,
-  moon: `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" /></svg>`
+  moon: `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" /></svg>`,
+  circle: `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9 9 0 110-18 9 9 0 010 18z" /></svg>`
 };
 
 function getCurrentPage() {
@@ -57,6 +58,59 @@ function initThemeToggle() {
   });
 }
 
+function createStatusBadge() {
+  return `
+    <div class="ss-status-badge is-checking" id="serverStatusBadge" role="status" aria-live="polite" title="Checking server status..." style="cursor: pointer;">
+      <span class="ss-status-dot" aria-hidden="true">${ICONS.circle}</span>
+      <span class="ss-status-text">Checking...</span>
+    </div>
+  `;
+}
+
+async function checkServerHealth() {
+  const badge = document.getElementById('serverStatusBadge');
+  if (!badge) return;
+
+  try {
+    const health = await window.SlotSyncAPI.checkHealth();
+    if (health && health.status === 'ok') {
+      badge.className = 'ss-status-badge is-online';
+      const uptime = health.uptimeSeconds ? Math.floor(health.uptimeSeconds) : '?';
+      const db = health.database || 'unknown';
+      badge.title = `SQLite ${db} • Uptime: ${uptime}s`;
+      badge.querySelector('.ss-status-text').textContent = 'API Online';
+    } else {
+      throw new Error('Unexpected response');
+    }
+  } catch (err) {
+    badge.className = 'ss-status-badge is-offline';
+    badge.title = 'Server unreachable';
+    badge.querySelector('.ss-status-text').textContent = 'API Offline';
+  }
+}
+
+function initStatusBadge() {
+  const badge = document.getElementById('serverStatusBadge');
+  if (!badge) return;
+
+  // Initial check
+  checkServerHealth();
+
+  // Periodic check every 30 seconds
+  const intervalId = setInterval(checkServerHealth, 30000);
+
+  // Manual re-check on click
+  badge.addEventListener('click', () => {
+    badge.className = 'ss-status-badge is-checking';
+    badge.querySelector('.ss-status-text').textContent = 'Checking...';
+    badge.title = 'Checking server status...';
+    checkServerHealth();
+  });
+
+  // Store interval ID for cleanup if needed
+  badge.dataset.intervalId = intervalId;
+}
+
 function renderNavbar() {
   const currentPage = getCurrentPage();
   const navLinks = NAV_CONFIG.map(item => {
@@ -89,6 +143,7 @@ function renderNavbar() {
             <span>Demo User</span>
           </div>
           ${createThemeToggle()}
+          ${createStatusBadge()}
         </div>
       </div>
     </nav>
@@ -96,6 +151,7 @@ function renderNavbar() {
 
   document.body.insertAdjacentHTML('afterbegin', navbarHTML);
   initThemeToggle();
+  initStatusBadge();
 }
 
 function initNavbar() {
