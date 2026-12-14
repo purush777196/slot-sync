@@ -28,8 +28,22 @@
     <section class="panel" aria-labelledby="providerSelectTitle">
       <div class="panel-header">
         <h2 class="panel-title" id="providerSelectTitle">Select a Provider</h2>
+        <span class="badge badge-info" id="providerCount">Showing 0 providers</span>
       </div>
       <div class="panel-body">
+        <div class="provider-filters" style="display: flex; gap: 0.75rem; margin-bottom: 1rem; flex-wrap: wrap; align-items: center;">
+          <div class="form-group" style="flex: 1; min-width: 200px; margin: 0;">
+            <label for="provider-search" class="form-label" style="margin-bottom: 0.25rem;">Search</label>
+            <input type="text" id="provider-search" class="form-input" placeholder="Search provider or specialty..." aria-label="Search providers by name or specialty">
+          </div>
+          <div class="form-group" style="min-width: 180px; margin: 0;">
+            <label for="specialty-filter" class="form-label" style="margin-bottom: 0.25rem;">Specialty</label>
+            <select id="specialty-filter" class="form-select" aria-label="Filter by specialty">
+              <option value="">All Specialties</option>
+            </select>
+          </div>
+          <button type="button" id="clear-provider-filters" class="btn btn-secondary" style="align-self: flex-end; height: fit-content; margin-top: 1.5rem;" aria-label="Clear all filters">Clear Filters</button>
+        </div>
         <div class="provider-selector" id="providerSelector" role="group" aria-label="Choose a provider">
         </div>
       </div>
