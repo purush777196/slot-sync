@@ -2,6 +2,7 @@
   'use strict';
 
   const API_BASE = '';
+  const REQUEST_TIMEOUT_MS = 10_000;
 
   async function request(path, options = {}) {
     const url = `${API_BASE}${path}`;
@@ -18,6 +19,13 @@
       credentials: 'same-origin',
       ...options,
     };
+    const controller = new AbortController();
+    let timedOut = false;
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, REQUEST_TIMEOUT_MS);
+    fetchOptions.signal = controller.signal;
 
     if (options.body) {
       fetchOptions.body = options.body;
@@ -48,12 +56,19 @@
 
       return data;
     } catch (err) {
+      if (timedOut) {
+        const error = new Error('Request timed out');
+        error.status = 408;
+        throw error;
+      }
       if (err.status) {
         throw err;
       }
       const error = new Error(err.message || 'Network error');
       error.status = 0;
       throw error;
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 
