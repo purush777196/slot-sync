@@ -39,6 +39,10 @@ function isValidBoolean(value) {
   return typeof value === 'boolean';
 }
 
+function isNonEmptyString(value) {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
 function isValidStringLength(value, minLength, maxLength) {
   if (typeof value !== 'string') return false;
   if (
@@ -199,6 +203,7 @@ module.exports = {
   isValidDateRange,
   isValidArray,
   isValidBoolean,
+  isNonEmptyString,
   isValidStringLength,
   isValidTime,
   isValidEmail,
