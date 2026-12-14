@@ -66,6 +66,10 @@ function isValidTime(timeStr) {
   return regex.test(timeStr);
 }
 
+function isValidTimeFormat(value) {
+  return typeof value === 'string' && /^([01]\d|2[0-3]):([0-5]\d)$/.test(value);
+}
+
 /**
  * Basic RFC-safe email format validation.
  * @param {string} email - Email string to validate
@@ -206,6 +210,7 @@ module.exports = {
   isNonEmptyString,
   isValidStringLength,
   isValidTime,
+  isValidTimeFormat,
   isValidEmail,
   isValidPhoneNumber,
   isValidUrl,
