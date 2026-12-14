@@ -39,6 +39,18 @@ function isValidBoolean(value) {
   return typeof value === 'boolean';
 }
 
+function isValidStringLength(value, minLength, maxLength) {
+  if (typeof value !== 'string') return false;
+  if (
+    !Number.isSafeInteger(minLength) || minLength < 0 ||
+    !Number.isSafeInteger(maxLength) || maxLength < 0 ||
+    minLength > maxLength
+  ) return false;
+
+  const length = value.trim().length;
+  return length >= minLength && length <= maxLength;
+}
+
 /**
  * Checks if a time string is valid 24-hour HH:MM format (00:00 to 23:59).
  * @param {string} timeStr - Time string in HH:MM format
@@ -187,6 +199,7 @@ module.exports = {
   isValidDateRange,
   isValidArray,
   isValidBoolean,
+  isValidStringLength,
   isValidTime,
   isValidEmail,
   isValidPhoneNumber,
