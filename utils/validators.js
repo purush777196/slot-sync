@@ -67,6 +67,10 @@ function isValidBoolean(value) {
   return typeof value === 'boolean';
 }
 
+function isValidBooleanString(value) {
+  return typeof value === 'string' && ['true', 'false'].includes(value.toLowerCase());
+}
+
 function isNonEmptyString(value) {
   return typeof value === 'string' && value.trim().length > 0;
 }
@@ -279,6 +283,7 @@ module.exports = {
   isValidFileExtension,
   isValidArray,
   isValidBoolean,
+  isValidBooleanString,
   isNonEmptyString,
   isNegativeNumber,
   isValidCurrencyAmount,
