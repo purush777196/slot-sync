@@ -3,6 +3,7 @@ const db = require('./database');
 
 const express = require('express');
 const path = require('path');
+const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -49,6 +50,9 @@ app.get('/api/health', (req, res) => {
     res.status(500).json({ status: 'error', database: 'disconnected' });
   }
 });
+
+app.use('/api', notFoundHandler);
+app.use(errorHandler);
 
 if (require.main === module) {
   app.listen(PORT, () => {
