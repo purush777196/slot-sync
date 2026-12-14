@@ -40,6 +40,25 @@ function isValidSortOrder(value) {
   return typeof value === 'string' && /^(asc|desc)$/i.test(value);
 }
 
+function isValidFileExtension(filename, allowedExtensions) {
+  if (typeof filename !== 'string' || !filename.trim() || filename.startsWith('.') || !Array.isArray(allowedExtensions)) {
+    return false;
+  }
+
+  const lastPeriod = filename.lastIndexOf('.');
+  if (lastPeriod <= 0 || lastPeriod === filename.length - 1) return false;
+
+  const extension = filename.slice(lastPeriod + 1);
+  if (!/^[a-z\d]+$/i.test(extension)) return false;
+
+  const validExtensions = allowedExtensions
+    .filter(value => typeof value === 'string')
+    .map(value => value.trim().replace(/^\./, ''))
+    .filter(value => /^[a-z\d]+$/i.test(value));
+
+  return validExtensions.some(value => value.toLowerCase() === extension.toLowerCase());
+}
+
 function isValidArray(value, allowEmpty = true) {
   return Array.isArray(value) && (allowEmpty || value.length > 0);
 }
@@ -241,6 +260,7 @@ module.exports = {
   isValidDateRange,
   isValidUUID,
   isValidSortOrder,
+  isValidFileExtension,
   isValidArray,
   isValidBoolean,
   isNonEmptyString,
