@@ -71,6 +71,32 @@ function isValidPhoneNumber(phone) {
 }
 
 /**
+ * Checks whether a string is an HTTP or HTTPS URL with a hostname.
+ * @param {string} url - URL to validate
+ * @returns {boolean} True if valid, false otherwise
+ */
+function isValidUrl(url) {
+  if (typeof url !== 'string') return false;
+  const value = url.trim();
+  if (!value || /\s/.test(value)) return false;
+
+  try {
+    const parsed = new URL(value);
+    if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname) return false;
+
+    const hostname = parsed.hostname;
+    if (hostname.startsWith('[')) return true;
+    const domain = hostname.endsWith('.') ? hostname.slice(0, -1) : hostname;
+    return domain.length <= 253 && domain.split('.').every(label =>
+      label.length > 0 && label.length <= 63 &&
+      /^[a-z\d](?:[a-z\d-]*[a-z\d])?$/i.test(label)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Parses and validates a positive integer ID.
  * @param {string|number} value - Value to parse
  * @param {string} fieldName - Field name for error message
@@ -154,6 +180,7 @@ module.exports = {
   isValidTime,
   isValidEmail,
   isValidPhoneNumber,
+  isValidUrl,
   parsePositiveInt,
   parsePaginationParams,
   requireFields,
