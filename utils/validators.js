@@ -71,6 +71,25 @@ function isValidPhoneNumber(phone) {
 }
 
 /**
+ * Checks whether a password meets the required length and character categories.
+ * @param {string} password - Password to validate
+ * @returns {boolean} True if strong, false otherwise
+ */
+function isStrongPassword(password) {
+  if (typeof password !== 'string' || password.length < 8 || password.length > 64) {
+    return false;
+  }
+
+  return (
+    /[A-Z]/.test(password) &&
+    /[a-z]/.test(password) &&
+    /\d/.test(password) &&
+    /[^A-Za-z0-9\s]/.test(password) &&
+    !/\s/.test(password)
+  );
+}
+
+/**
  * Parses and validates a positive integer ID.
  * @param {string|number} value - Value to parse
  * @param {string} fieldName - Field name for error message
@@ -131,6 +150,7 @@ module.exports = {
   isValidTime,
   isValidEmail,
   isValidPhoneNumber,
+  isStrongPassword,
   parsePositiveInt,
   requireFields,
   isPastDate,
