@@ -44,6 +44,17 @@ function isValidEmail(email) {
 }
 
 /**
+ * Checks whether a username is 3 to 20 English letters, numbers, or underscores, starting with a letter.
+ * @param {string} username - Username to validate
+ * @returns {boolean} True if valid, false otherwise
+ */
+function isValidUsername(username) {
+  if (typeof username !== 'string') return false;
+  const value = username.trim();
+  return /^[A-Za-z][A-Za-z0-9_]{2,19}$/.test(value);
+}
+
+/**
  * Parses and validates a positive integer ID.
  * @param {string|number} value - Value to parse
  * @param {string} fieldName - Field name for error message
@@ -102,6 +113,7 @@ module.exports = {
   isValidDate,
   isValidTime,
   isValidEmail,
+  isValidUsername,
   parsePositiveInt,
   requireFields,
   isPastDate,
