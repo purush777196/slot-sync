@@ -5,6 +5,14 @@ const express = require('express');
 const path = require('path');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 
+// Modular route handlers
+const clientRoutes = require('./routes/client.routes');
+const providerRoutes = require('./routes/provider.routes');
+const receptionRoutes = require('./routes/reception.routes');
+const adminRoutes = require('./routes/admin.routes');
+const waitlistRoutes = require('./routes/waitlist.routes');
+const notificationsRoutes = require('./routes/notifications.routes');
+
 const app = express();
 const PORT = process.env.PORT || 3000;
 
@@ -50,6 +58,14 @@ app.get('/api/health', (req, res) => {
     res.status(500).json({ status: 'error', database: 'disconnected' });
   }
 });
+
+// Modular API routes
+app.use('/api', clientRoutes);
+app.use('/api/provider', providerRoutes);
+app.use('/api/reception', receptionRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/waitlist', waitlistRoutes);
+app.use('/api/notifications', notificationsRoutes);
 
 app.use('/api', notFoundHandler);
 app.use(errorHandler);
