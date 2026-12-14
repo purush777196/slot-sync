@@ -43,6 +43,10 @@ function isNonEmptyString(value) {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+function isNegativeNumber(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value < 0;
+}
+
 function isValidStringLength(value, minLength, maxLength) {
   if (typeof value !== 'string') return false;
   if (
@@ -204,6 +208,7 @@ module.exports = {
   isValidArray,
   isValidBoolean,
   isNonEmptyString,
+  isNegativeNumber,
   isValidStringLength,
   isValidTime,
   isValidEmail,
