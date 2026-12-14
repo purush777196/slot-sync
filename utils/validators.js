@@ -1,0 +1,104 @@
+const { AppError } = require('../middleware/errorHandler');
+
+/**
+ * Checks if a date string is valid YYYY-MM-DD format and represents a real calendar date.
+ * @param {string} dateStr - Date string in YYYY-MM-DD format
+ * @returns {boolean} True if valid date, false otherwise
+ */
+function isValidDate(dateStr) {
+  if (!dateStr || typeof dateStr !== 'string') return false;
+  const regex = /^\d{4}-\d{2}-\d{2}$/;
+  if (!regex.test(dateStr)) return false;
+
+  const [year, month, day] = dateStr.split('-').map(Number);
+  const date = new Date(year, month - 1, day);
+
+  return (
+    date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day
+  );
+}
+
+/**
+ * Checks if a time string is valid 24-hour HH:MM format (00:00 to 23:59).
+ * @param {string} timeStr - Time string in HH:MM format
+ * @returns {boolean} True if valid time, false otherwise
+ */
+function isValidTime(timeStr) {
+  if (!timeStr || typeof timeStr !== 'string') return false;
+  const regex = /^([01]\d|2[0-3]):([0-5]\d)$/;
+  return regex.test(timeStr);
+}
+
+/**
+ * Basic RFC-safe email format validation.
+ * @param {string} email - Email string to validate
+ * @returns {boolean} True if valid email format, false otherwise
+ */
+function isValidEmail(email) {
+  if (!email || typeof email !== 'string') return false;
+  // RFC 5322 compliant regex (simplified but practical)
+  const regex = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
+  return regex.test(email) && email.length <= 254;
+}
+
+/**
+ * Parses and validates a positive integer ID.
+ * @param {string|number} value - Value to parse
+ * @param {string} fieldName - Field name for error message
+ * @returns {number} Parsed positive integer
+ * @throws {AppError} If value is not a valid positive integer
+ */
+function parsePositiveInt(value, fieldName = 'ID') {
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isInteger(parsed) || parsed <= 0 || Number.isNaN(parsed)) {
+    throw new AppError(`Invalid ${fieldName}`, 400);
+  }
+  return parsed;
+}
+
+/**
+ * Checks that every listed key exists in obj and is a non-empty string/number.
+ * @param {Object} obj - Object to validate
+ * @param {string[]} fields - Required field names
+ * @throws {AppError} If any required fields are missing or empty
+ */
+function requireFields(obj, fields) {
+  const missing = [];
+  for (const field of fields) {
+    const value = obj[field];
+    if (value === undefined || value === null || value === '') {
+      missing.push(field);
+    }
+  }
+  if (missing.length > 0) {
+    throw new AppError(`Missing required fields: ${missing.join(', ')}`, 400);
+  }
+}
+
+/**
+ * Checks if a date string (YYYY-MM-DD) is strictly earlier than today's local date.
+ * @param {string} dateStr - Date string in YYYY-MM-DD format
+ * @returns {boolean} True if date is in the past, false otherwise (including invalid dates)
+ */
+function isPastDate(dateStr) {
+  if (!isValidDate(dateStr)) return false;
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const [year, month, day] = dateStr.split('-').map(Number);
+  const date = new Date(year, month - 1, day);
+
+  return date < today;
+}
+
+module.exports = {
+  isValidDate,
+  isValidTime,
+  isValidEmail,
+  parsePositiveInt,
+  requireFields,
+  isPastDate,
+};
