@@ -39,6 +39,9 @@
       <div class="panel-header">
         <h2 class="panel-title" id="agendaTitle">Daily Agenda</h2>
         <div class="panel-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="previousAgendaDay" aria-label="Previous day">Previous</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="todayAgendaDay">Today</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="nextAgendaDay" aria-label="Next day">Next</button>
           <label class="date-picker" style="margin-bottom: 0;">
             <input type="date" id="agendaDate" class="form-input" style="max-width: 180px;">
           </label>
@@ -225,7 +228,6 @@
 
     // Initialize
     const today = getTodayDateString();
-    agendaDate.min = today;
     agendaDate.value = today;
     selectedAgendaDate = today;
 
@@ -468,9 +470,16 @@
     }
 
     // Event Listeners
-    agendaDate.addEventListener('change', () => {
-      selectedAgendaDate = agendaDate.value;
-      loadProviderSchedule();
+    ProviderDashboardAPI.initializeDateNavigation({
+      dateInput: agendaDate,
+      previousButton: document.getElementById('previousAgendaDay'),
+      todayButton: document.getElementById('todayAgendaDay'),
+      nextButton: document.getElementById('nextAgendaDay'),
+      today,
+      onDateChange(date) {
+        selectedAgendaDate = date;
+        loadProviderSchedule();
+      }
     });
 
     hoursForm.addEventListener('submit', (e) => {
