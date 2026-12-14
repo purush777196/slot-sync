@@ -69,6 +69,56 @@ function seedCoreData() {
     ON appointments(date, provider_id)
   `);
 
+  // Create blocked_slots table
+  db.exec(`
+    CREATE TABLE blocked_slots (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      provider_id INTEGER NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
+      date TEXT NOT NULL,
+      reason TEXT DEFAULT 'Time Off',
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(provider_id, date)
+    )
+  `);
+
+  // Create waitlist table
+  db.exec(`
+    CREATE TABLE waitlist (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      provider_id INTEGER NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
+      client_name TEXT NOT NULL,
+      client_email TEXT NOT NULL,
+      requested_date TEXT NOT NULL,
+      priority TEXT NOT NULL DEFAULT 'Normal' CHECK(priority IN ('Normal', 'High')),
+      status TEXT NOT NULL DEFAULT 'Waiting' CHECK(status IN ('Waiting', 'Promoted', 'Removed')),
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  // Create notifications table
+  db.exec(`
+    CREATE TABLE notifications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      appointment_id INTEGER REFERENCES appointments(id) ON DELETE SET NULL,
+      recipient TEXT NOT NULL,
+      type TEXT NOT NULL CHECK(type IN ('Confirmation', 'Reminder', 'Cancellation', 'Waitlist')),
+      message TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'Sent' CHECK(status IN ('Queued', 'Sent', 'Failed')),
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  // Indexes for common queries
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_blocked_provider_date
+    ON blocked_slots(provider_id, date)
+  `);
+
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_waitlist_provider_date
+    ON waitlist(provider_id, requested_date, status)
+  `);
+
   // Seed 4 providers matching frontend mock data
   const insertProvider = db.prepare(`
     INSERT INTO providers (name, specialty, start_hour, end_hour, slot_duration, buffer_minutes, active)
