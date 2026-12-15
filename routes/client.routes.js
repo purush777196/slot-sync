@@ -1,8 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../database');
-const { isValidDate, requireFields } = require('../utils/validators');
+const { isValidDate, requireFields, parsePositiveInt } = require('../utils/validators');
 const { AppError } = require('../middleware/errorHandler');
+const { generateSlots, slotsOverlap, timeToMinutes, minutesToTime } = require('../utils/slotEngine');
 
 // Client Portal Routes - Team Member: Client Team
 // Mounted at: /api
@@ -98,6 +99,125 @@ router.get('/providers/:id/slots', (req, res, next) => {
     }
 
     res.json({ provider: { id: provider.id, name: provider.name, specialty: provider.specialty }, date, slots });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/slots - Get available slots for a provider on a date with optional service duration
+// Query params: providerId (required), date (required, YYYY-MM-DD), serviceId (optional)
+router.get('/slots', (req, res, next) => {
+  try {
+    const { providerId, date, serviceId } = req.query;
+
+    // Validate required parameters
+    let providerIdInt;
+    try {
+      providerIdInt = parsePositiveInt(providerId, 'providerId');
+    } catch {
+      throw new AppError('Valid providerId is required', 400);
+    }
+
+    if (!date || !isValidDate(date)) {
+      throw new AppError('Valid date is required (YYYY-MM-DD)', 400);
+    }
+
+    let serviceIdInt = null;
+    if (serviceId) {
+      try {
+        serviceIdInt = parsePositiveInt(serviceId, 'serviceId');
+      } catch {
+        throw new AppError('Invalid serviceId', 400);
+      }
+    }
+
+    // Fetch the active provider
+    const provider = db.prepare(
+      'SELECT id, name, specialty, start_hour, end_hour, slot_duration, buffer_minutes FROM providers WHERE id = ? AND active = 1'
+    ).get(providerIdInt);
+
+    if (!provider) {
+      throw new AppError('Provider not found', 404);
+    }
+
+    // Check if provider is blocked on this date
+    const blocked = db.prepare(
+      'SELECT reason FROM blocked_slots WHERE provider_id = ? AND date = ?'
+    ).get(providerIdInt, date);
+
+    if (blocked) {
+      return res.json({
+        providerId: provider.id,
+        date,
+        isBlocked: true,
+        blockReason: blocked.reason,
+        availableCount: 0,
+        totalCount: 0,
+        slots: [],
+      });
+    }
+
+    // Get service duration if serviceId provided
+    let serviceDuration = null;
+    if (serviceIdInt) {
+      const service = db.prepare('SELECT duration_minutes FROM services WHERE id = ?').get(serviceIdInt);
+      if (!service) {
+        throw new AppError('Service not found', 404);
+      }
+      serviceDuration = service.duration_minutes;
+    }
+
+    // Generate candidate slots using slotEngine
+    const candidateSlots = generateSlots({
+      startHour: provider.start_hour,
+      endHour: provider.end_hour,
+      slotDuration: provider.slot_duration,
+      bufferMinutes: provider.buffer_minutes,
+      serviceDuration,
+    });
+
+    // Fetch active appointments for this provider on this date, joined with services to get duration
+    const activeAppointments = db.prepare(
+      `SELECT a.time_slot, COALESCE(s.duration_minutes, p.slot_duration) as duration
+       FROM appointments a
+       JOIN providers p ON a.provider_id = p.id
+       LEFT JOIN services s ON a.service_id = s.id
+       WHERE a.provider_id = ? AND a.date = ? AND a.status != ?`
+    ).all(providerIdInt, date, 'Cancelled');
+
+    // Convert appointments to intervals for overlap checking
+    const bookedIntervals = activeAppointments.map(appt => {
+      const start = appt.time_slot;
+      const endMinutes = timeToMinutes(start) + appt.duration;
+      const end = minutesToTime(endMinutes);
+      return { start, end };
+    });
+
+    // Mark each candidate slot as available or booked
+    const slots = candidateSlots.map(slot => {
+      const isBooked = bookedIntervals.some(booked =>
+        slotsOverlap(slot.start, slot.end, booked.start, booked.end)
+      );
+      return {
+        start: slot.start,
+        end: slot.end,
+        duration: slot.duration,
+        available: !isBooked,
+      };
+    });
+
+    const availableCount = slots.filter(s => s.available).length;
+    const totalCount = slots.length;
+
+    res.json({
+      providerId: provider.id,
+      date,
+      isBlocked: false,
+      blockReason: null,
+      availableCount,
+      totalCount,
+      slots,
+    });
   } catch (err) {
     next(err);
   }
