@@ -1441,6 +1441,86 @@ body {
   .client-portal #booking-receipt-modal dl { gap: .5rem .75rem; }
 }
 
+/* Provider dashboard */
+.provider-dashboard .nav-links {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+@media (max-width: 1400px) {
+  .provider-dashboard .nav-link { padding-inline: .5rem; }
+  .provider-dashboard .nav-user-info { display: none; }
+}
+
+.provider-schedule-header,
+.provider-days,
+#provider-profile-banner:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.provider-toolbar,
+.provider-settings {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+}
+
+.provider-toolbar {
+  align-items: end;
+  grid-template-columns: minmax(0, 2fr) minmax(10rem, 1fr) auto minmax(9rem, 1fr);
+}
+
+.provider-toolbar > * { min-width: 0; }
+
+#provider-profile-banner:not([hidden]) {
+  gap: .5rem 1.5rem;
+  margin: 1.25rem 0;
+  padding: 1rem;
+  border-radius: var(--radius);
+  background: var(--primary-light);
+  color: var(--text);
+  font-size: .9rem;
+}
+
+.schedule-card {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr 1.2fr 1fr auto;
+  gap: .875rem;
+  padding: 1rem;
+  margin-top: .875rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  font-size: .9rem;
+  overflow-wrap: anywhere;
+}
+
+.schedule-card p { color: var(--text-muted); }
+.schedule-card code { font-weight: 700; }
+.schedule-status { display: grid; justify-items: start; align-content: start; gap: .375rem; }
+.schedule-status .badge { color: var(--text); white-space: normal; }
+.schedule-queue { background: var(--bg); border: 1px solid var(--border); border-radius: 999px; }
+.schedule-actions:empty { display: none; }
+.schedule-notes {
+  grid-column: 1 / -1;
+  padding-top: .75rem;
+  border-top: 1px solid var(--border);
+  white-space: pre-wrap;
+}
+
+@media (max-width: 900px) {
+  .provider-toolbar, .schedule-card { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 560px) {
+  .provider-toolbar, .schedule-card, .provider-settings .form-row { grid-template-columns: minmax(0, 1fr); }
+  .schedule-status { display: flex; flex-wrap: wrap; }
+}
+
 /* Utilities */
 .text-center { text-align: center; }
 .text-right { text-align: right; }
