@@ -58,11 +58,40 @@
           <span class="badge badge-${colors[a.status] || 'neutral'}">${escapeHtml(a.status)}</span>
           <span class="badge schedule-queue">Queue: ${escapeHtml(a.queue_status)}</span>
         </div>
-        <div class="schedule-actions"></div>
+        <div class="schedule-actions">
+          ${a.status === 'Confirmed' ? `
+            <button type="button" class="btn btn-sm btn-success" data-status="Completed">Mark Completed</button>
+            <button type="button" class="btn btn-sm btn-danger" data-status="Cancelled">Cancel</button>
+          ` : '—'}
+        </div>
         <p class="schedule-notes">Notes: ${escapeHtml(a.notes || 'None')}</p>
       </article>
     `).join('');
   }
+
+  schedule.addEventListener('click', async event => {
+    const btn = event.target.closest('.schedule-actions button[data-status]');
+    if (!btn || btn.disabled) return;
+    const id = btn.closest('[data-appointment-id]').dataset.appointmentId;
+    const status = btn.dataset.status;
+    const cancelling = status === 'Cancelled';
+    if (cancelling && !window.confirm('Cancel this appointment and notify the client?')) return;
+
+    const payload = cancelling ? { status, reason: 'Cancelled by provider' } : { status };
+    const actions = btn.closest('.schedule-actions');
+    actions.querySelectorAll('button').forEach(button => { button.disabled = true; });
+    window.SlotSyncUI.setButtonLoading(btn, true, 'Saving...');
+    try {
+      await window.SlotSyncAPI.patch(`/api/provider/appointments/${id}/status`, payload);
+      window.SlotSyncToast.success(cancelling ? 'Appointment cancelled' : 'Appointment marked as completed');
+      await loadSchedule();
+    } catch (err) {
+      window.SlotSyncToast.error(err.message);
+    } finally {
+      window.SlotSyncUI.setButtonLoading(btn, false);
+      actions.querySelectorAll('button').forEach(button => { button.disabled = false; });
+    }
+  });
 
   function showFailure(err, retry) {
     window.SlotSyncUI.showError(schedule, err.message, retry);
