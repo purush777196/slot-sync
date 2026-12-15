@@ -1,58 +1,245 @@
 (function () {
   'use strict';
 
-  function shiftDate(dateValue, dayOffset) {
-    const [year, month, day] = dateValue.split('-').map(Number);
-    const date = new Date(year, month - 1, day + dayOffset);
+  function localDate(date) {
     const monthValue = String(date.getMonth() + 1).padStart(2, '0');
     const dayValue = String(date.getDate()).padStart(2, '0');
     return `${date.getFullYear()}-${monthValue}-${dayValue}`;
   }
 
-  const ProviderDashboardAPI = {
-    initializeDateNavigation({ dateInput, previousButton, todayButton, nextButton, today, onDateChange }) {
-      const setDate = (date) => {
-        dateInput.value = date;
-        onDateChange(date);
-      };
+  function shiftDate(dateValue, dayOffset) {
+    const [year, month, day] = dateValue.split('-').map(Number);
+    return localDate(new Date(year, month - 1, day + dayOffset));
+  }
 
-      previousButton.addEventListener('click', () => {
-        setDate(shiftDate(dateInput.value || today, -1));
-      });
-      todayButton.addEventListener('click', () => setDate(today));
-      nextButton.addEventListener('click', () => {
-        setDate(shiftDate(dateInput.value || today, 1));
-      });
-      dateInput.addEventListener('change', () => setDate(dateInput.value || today));
-    },
+  const selector = document.getElementById('provider-select');
+  const dateFilter = document.getElementById('provider-date-filter');
+  const statusFilter = document.getElementById('provider-status-filter');
+  const banner = document.getElementById('provider-profile-banner');
+  const schedule = document.getElementById('provider-appointments-container');
+  const today = localDate(new Date());
+  dateFilter.value = today;
+  let providers = [];
+  let selectedProviderId = null;
+  let requestId = 0;
 
-    async getProviders() {
+  function showProfile(provider) {
+    banner.hidden = false;
+    banner.innerHTML = `
+      <strong>${escapeHtml(provider.specialty)}</strong>
+      <span>Hours ${escapeHtml(provider.start_hour)}–${escapeHtml(provider.end_hour)}</span>
+      <span>${escapeHtml(provider.slot_duration)} min slots</span>
+      <span>${escapeHtml(provider.buffer_minutes)} min buffer</span>
+    `;
+  }
+
+  function renderSchedule(appointments) {
+    if (!appointments.length) {
+      window.SlotSyncUI.showEmpty(schedule, 'No appointments', 'Try another date, provider or status.');
+      return;
+    }
+    const colors = { Confirmed: 'info', Completed: 'success', Cancelled: 'danger' };
+    schedule.innerHTML = appointments.map(a => `
+      <article class="schedule-card" data-appointment-id="${a.id}">
+        <div>
+          <strong>${escapeHtml(a.time_slot)}</strong>
+          <p>${formatDisplayDate(a.date)}</p>
+          <code>${escapeHtml(a.booking_code)}</code>
+        </div>
+        <div>
+          <strong>${escapeHtml(a.client_name)}</strong>
+          <p>${escapeHtml(a.client_email)}</p>
+        </div>
+        <div>
+          <strong>${escapeHtml(a.service_name || 'Service unavailable')}</strong>
+          <p>${a.duration_minutes == null ? '' : escapeHtml(a.duration_minutes) + ' min'}</p>
+        </div>
+        <div class="schedule-status">
+          <span class="badge badge-${colors[a.status] || 'neutral'}">${escapeHtml(a.status)}</span>
+          <span class="badge schedule-queue">Queue: ${escapeHtml(a.queue_status)}</span>
+        </div>
+        <div class="schedule-actions"></div>
+        <p class="schedule-notes">Notes: ${escapeHtml(a.notes || 'None')}</p>
+      </article>
+    `).join('');
+  }
+
+  function showFailure(err, retry) {
+    window.SlotSyncUI.showError(schedule, err.message, retry);
+    window.SlotSyncToast.error(err.message);
+  }
+
+  async function loadSchedule() {
+    if (!selectedProviderId) return;
+    const request = ++requestId;
+    const query = new URLSearchParams({ providerId: selectedProviderId });
+    if (dateFilter.value) query.set('date', dateFilter.value);
+    query.set('status', statusFilter.value);
+    window.SlotSyncUI.showLoading('#provider-appointments-container', 'Loading appointments...');
+    try {
+      const data = await window.SlotSyncAPI.get(`/api/provider/appointments?${query}`);
+      if (request !== requestId) return;
+      showProfile(data.provider);
+      renderSchedule(data.appointments);
+    } catch (err) {
+      if (request === requestId) showFailure(err, loadSchedule);
+    }
+  }
+
+  function selectProvider() {
+    selectedProviderId = Number(selector.value);
+    const provider = providers.find(p => p.id === selectedProviderId);
+    showProfile(provider);
+    startHour.value = parseInt(provider.start_hour, 10);
+    endHour.value = parseInt(provider.end_hour, 10);
+    slotDuration.value = provider.slot_duration;
+    renderTimeOffList();
+    return loadSchedule();
+  }
+
+  async function initialize() {
+    window.SlotSyncUI.showLoading(schedule, 'Loading providers...');
+    try {
       const data = await window.SlotSyncAPI.get('/api/providers');
-      if (!data || !Array.isArray(data.providers)) {
-        throw new Error('Invalid providers response');
+      providers = data.providers;
+      if (!providers.length) {
+        window.SlotSyncUI.showEmpty(schedule, 'No active providers', 'No schedules are available.');
+        return;
       }
-      return data.providers;
-    },
+      selector.replaceChildren(...providers.map(p => new Option(`${p.name} · #${p.id}`, p.id)));
+      selector.disabled = false;
+      await selectProvider();
+    } catch (err) {
+      showFailure(err, initialize);
+    }
+  }
 
-    async getServices() {
-      const data = await window.SlotSyncAPI.get('/api/services');
-      if (!data || !Array.isArray(data.services)) {
-        throw new Error('Invalid services response');
-      }
-      return data.services;
-    },
+  function setDate(date) {
+    dateFilter.value = date;
+    loadSchedule();
+  }
 
-    async getSchedule(providerId, date) {
-      const query = new URLSearchParams({ date });
-      const data = await window.SlotSyncAPI.get(
-        `/api/provider/${providerId}/schedule?${query.toString()}`
-      );
-      if (!data || !Array.isArray(data.appointments)) {
-        throw new Error('Invalid provider schedule response');
-      }
-      return data.appointments;
-    },
-  };
+  selector.addEventListener('change', selectProvider);
+  dateFilter.addEventListener('change', loadSchedule);
+  statusFilter.addEventListener('change', loadSchedule);
+  document.getElementById('provider-all-dates-btn').addEventListener('click', () => setDate(''));
+  document.getElementById('todayAgendaDay').addEventListener('click', () => setDate(today));
+  document.getElementById('previousAgendaDay').addEventListener('click', () => setDate(shiftDate(dateFilter.value || today, -1)));
+  document.getElementById('nextAgendaDay').addEventListener('click', () => setDate(shiftDate(dateFilter.value || today, 1)));
 
-  window.ProviderDashboardAPI = ProviderDashboardAPI;
+  // Working hours and time off are local previews until their APIs are connected.
+  const startHour = document.getElementById('startHour');
+  const endHour = document.getElementById('endHour');
+  const slotDuration = document.getElementById('slotDuration');
+  const hoursForm = document.getElementById('hoursForm');
+  const timeOffForm = document.getElementById('timeOffForm');
+  const timeOffType = document.getElementById('timeOffType');
+  const customRangeFields = document.getElementById('customRangeFields');
+  const timeOffList = document.getElementById('timeOffList');
+  const providerAlert = document.getElementById('providerAlert');
+  const providerAlertTitle = document.getElementById('providerAlertTitle');
+  const providerAlertMessage = document.getElementById('providerAlertMessage');
+  // Sample time-off data
+  const timeOffData = [
+    { id: 1, provider_id: 1, date: '2026-12-20', type: 'full', reason: 'Medical Conference' },
+    { id: 2, provider_id: 1, date: '2026-12-25', type: 'full', reason: 'Christmas Holiday' },
+    { id: 3, provider_id: 2, date: '2026-12-18', type: 'morning', reason: 'Training' },
+  ];
+
+  timeOffForm.querySelector('#timeOffDate').min = today;
+  timeOffForm.querySelector('#timeOffDate').value = today;
+
+  // Populate hour selects
+  for (let h = 0; h <= 23; h++) {
+    const val = String(h).padStart(2, '0');
+    const label = `${val}:00`;
+    startHour.innerHTML += `<option value="${h}">${label}</option>`;
+    endHour.innerHTML += `<option value="${h}">${label}</option>`;
+  }
+
+  function showProviderAlert(type, title, message) {
+    providerAlertTitle.textContent = title;
+    providerAlertMessage.textContent = message;
+    providerAlert.className = `alert alert-${type}`;
+    providerAlert.style.display = 'flex';
+    setTimeout(() => providerAlert.style.display = 'none', 5000);
+  }
+
+  function escapeHtml(value) {
+    const element = document.createElement('span');
+    element.textContent = String(value ?? '');
+    return element.innerHTML;
+  }
+
+  function renderTimeOffList() {
+    if (!selectedProviderId) {
+      timeOffList.innerHTML = '<p style="color: var(--text-muted); font-size: 0.875rem;">Select a provider to view time-off</p>';
+      return;
+    }
+    const providerTimeOff = timeOffData.filter(t => t.provider_id === selectedProviderId);
+    if (providerTimeOff.length === 0) {
+      timeOffList.innerHTML = '<p style="color: var(--text-muted); font-size: 0.875rem;">No time-off scheduled</p>';
+      return;
+    }
+    timeOffList.innerHTML = providerTimeOff.map(t => `
+      <div class="notification-item">
+        <div class="notification-icon warning">
+          <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+        </div>
+        <div class="notification-content">
+          <div class="notification-header">
+            <span class="notification-title">${formatDisplayDate(t.date)}</span>
+            <span class="notification-time">${t.type === 'full' ? 'All Day' : t.type === 'morning' ? 'Morning' : t.type === 'afternoon' ? 'Afternoon' : 'Custom'}</span>
+          </div>
+          <div class="notification-message">${escapeHtml(t.reason)}</div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function formatDisplayDate(dateStr) {
+    const date = new Date(dateStr + 'T00:00:00');
+    return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  hoursForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const provider = providers.find(p => p.id === selectedProviderId);
+    if (provider) {
+      provider.start_hour = startHour.selectedOptions[0].text;
+      provider.end_hour = endHour.selectedOptions[0].text;
+      provider.slot_duration = parseInt(slotDuration.value);
+      showProviderAlert('info', 'Local preview', `Working hours for ${provider.name} are not saved to the server.`);
+      showProfile(provider);
+    }
+  });
+
+  timeOffType.addEventListener('change', () => {
+    customRangeFields.style.display = timeOffType.value === 'custom' ? 'grid' : 'none';
+  });
+
+  timeOffForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const provider = providers.find(p => p.id === selectedProviderId);
+    if (!provider) {
+      showProviderAlert('warning', 'Select Provider', 'Please select a provider first');
+      return;
+    }
+
+    const newTimeOff = {
+      id: Date.now(),
+      provider_id: selectedProviderId,
+      date: timeOffForm.querySelector('#timeOffDate').value,
+      type: timeOffType.value,
+      reason: timeOffForm.querySelector('#timeOffReason').value || 'Time Off'
+    };
+    timeOffData.push(newTimeOff);
+    showProviderAlert('info', 'Local time-off preview', `Time-off added for ${formatDisplayDate(newTimeOff.date)}`);
+    timeOffForm.reset();
+    timeOffForm.querySelector('#timeOffDate').value = today;
+    customRangeFields.style.display = 'none';
+    renderTimeOffList();
+  });
+
+  initialize();
 })();
