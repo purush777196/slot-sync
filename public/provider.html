@@ -39,6 +39,9 @@
       <div class="panel-header">
         <h2 class="panel-title" id="agendaTitle">Daily Agenda</h2>
         <div class="panel-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="previousAgendaDay" aria-label="Previous day">Previous</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="todayAgendaDay">Today</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="nextAgendaDay" aria-label="Next day">Next</button>
           <label class="date-picker" style="margin-bottom: 0;">
             <input type="date" id="agendaDate" class="form-input" style="max-width: 180px;">
           </label>
@@ -185,11 +188,13 @@
 
   <script src="js/api.js"></script>
   <script src="js/mock-data.js"></script>
+  <script src="js/provider.js"></script>
   <script>
     // Provider Dashboard Logic
     let selectedProviderId = null;
     let selectedAgendaDate = null;
     let currentAppointmentId = null;
+    let scheduleRequestId = 0;
 
     const providerSelector = document.getElementById('providerSelector');
     const agendaDate = document.getElementById('agendaDate');
@@ -223,7 +228,6 @@
 
     // Initialize
     const today = getTodayDateString();
-    agendaDate.min = today;
     agendaDate.value = today;
     selectedAgendaDate = today;
 
@@ -246,11 +250,17 @@
       setTimeout(() => providerAlert.style.display = 'none', 5000);
     }
 
+    function escapeHtml(value) {
+      const element = document.createElement('span');
+      element.textContent = String(value ?? '');
+      return element.innerHTML;
+    }
+
     function renderProviders() {
       providerSelector.innerHTML = MOCK_DATA.providers.map(provider => `
         <div class="provider-card" data-provider-id="${provider.id}" tabindex="0" role="button" aria-pressed="false">
-          <div class="provider-card-name">${provider.name}</div>
-          <div class="provider-card-specialty">${provider.specialty}</div>
+          <div class="provider-card-name">${escapeHtml(provider.name)}</div>
+          <div class="provider-card-specialty">${escapeHtml(provider.specialty)}</div>
           <div class="provider-card-hours">${formatTime(provider.start_hour)}:00 - ${formatTime(provider.end_hour)}:00 • ${provider.slot_duration}min slots</div>
         </div>
       `).join('');
@@ -278,7 +288,7 @@
         card.setAttribute('aria-pressed', isActive);
       });
       loadProviderSettings(providerId);
-      renderAgenda();
+      loadProviderSchedule();
       renderTimeOffList();
     }
 
@@ -319,10 +329,10 @@
           const service = getServiceById(appt.service_id);
           return `
             <tr data-appointment-id="${appt.id}">
-              <td>${slot.label}</td>
-              <td>${appt.client_name}</td>
-              <td>${service?.name || 'General Consultation'}</td>
-              <td><span class="badge badge-${getStatusClass(appt.status)}">${appt.status}</span></td>
+              <td>${escapeHtml(slot.label)}</td>
+              <td>${escapeHtml(appt.client_name)}</td>
+              <td>${escapeHtml(service?.name || 'General Consultation')}</td>
+              <td><span class="badge badge-${getStatusClass(appt.status)}">${escapeHtml(appt.status)}</span></td>
               <td>
                 <div class="flex gap-1">
                   <button class="btn btn-ghost btn-sm" onclick="openStatusModal(${appt.id}, '${appt.status}')" aria-label="Change status">
@@ -335,7 +345,7 @@
         } else {
           return `
             <tr class="slot-available" style="opacity: 0.6;">
-              <td>${slot.label}</td>
+              <td>${escapeHtml(slot.label)}</td>
               <td colspan="3" style="color: var(--text-muted);">— Available —</td>
               <td></td>
             </tr>
@@ -345,6 +355,42 @@
 
       agendaTable.style.display = 'table';
       emptyAgenda.style.display = 'none';
+    }
+
+    async function loadProviderSchedule() {
+      const requestId = ++scheduleRequestId;
+      if (!selectedProviderId || !selectedAgendaDate) {
+        renderAgenda();
+        return;
+      }
+
+      const providerId = selectedProviderId;
+      const date = selectedAgendaDate;
+      agendaTable.style.display = 'none';
+      emptyAgenda.style.display = 'block';
+      emptyAgenda.querySelector('.empty-state-title').textContent = 'Loading schedule...';
+      emptyAgenda.querySelector('p:last-child').textContent = 'Please wait while appointments are loaded.';
+
+      try {
+        const appointments = await ProviderDashboardAPI.getSchedule(providerId, date);
+        if (requestId !== scheduleRequestId) return;
+
+        MOCK_DATA.appointments = MOCK_DATA.appointments.filter(
+          appointment => appointment.provider_id !== providerId || appointment.date !== date
+        ).concat(appointments);
+        renderAgenda();
+      } catch (err) {
+        if (requestId !== scheduleRequestId) return;
+
+        MOCK_DATA.appointments = MOCK_DATA.appointments.filter(
+          appointment => appointment.provider_id !== providerId || appointment.date !== date
+        );
+        agendaTable.style.display = 'none';
+        emptyAgenda.style.display = 'block';
+        emptyAgenda.querySelector('.empty-state-title').textContent = 'Schedule unavailable';
+        emptyAgenda.querySelector('p:last-child').textContent = err.message;
+        showProviderAlert('danger', 'Schedule Unavailable', err.message);
+      }
     }
 
     function getStatusClass(status) {
@@ -424,9 +470,16 @@
     }
 
     // Event Listeners
-    agendaDate.addEventListener('change', () => {
-      selectedAgendaDate = agendaDate.value;
-      renderAgenda();
+    ProviderDashboardAPI.initializeDateNavigation({
+      dateInput: agendaDate,
+      previousButton: document.getElementById('previousAgendaDay'),
+      todayButton: document.getElementById('todayAgendaDay'),
+      nextButton: document.getElementById('nextAgendaDay'),
+      today,
+      onDateChange(date) {
+        selectedAgendaDate = date;
+        loadProviderSchedule();
+      }
     });
 
     hoursForm.addEventListener('submit', (e) => {
@@ -476,12 +529,42 @@
     // Make openStatusModal globally accessible
     window.openStatusModal = openStatusModal;
 
-    // Initialize
-    renderProviders();
-    // Auto-select first provider
-    if (MOCK_DATA.providers.length > 0) {
-      selectProvider(MOCK_DATA.providers[0].id);
+    async function initializeProviderDashboard() {
+      try {
+        const [providers, services] = await Promise.all([
+          ProviderDashboardAPI.getProviders(),
+          ProviderDashboardAPI.getServices()
+        ]);
+        const providerColors = new Map(MOCK_DATA.providers.map(provider => [provider.id, provider.color]));
+        MOCK_DATA.providers = providers.map(provider => ({
+          ...provider,
+          start_hour: Number(provider.start_hour.split(':')[0]),
+          end_hour: Number(provider.end_hour.split(':')[0]),
+          color: providerColors.get(provider.id) || '#3b82f6'
+        }));
+        MOCK_DATA.services = services.map(service => ({
+          ...service,
+          duration: service.duration_minutes
+        }));
+
+        renderProviders();
+        if (MOCK_DATA.providers.length > 0) {
+          selectProvider(MOCK_DATA.providers[0].id);
+        } else {
+          emptyAgenda.style.display = 'block';
+          emptyAgenda.querySelector('.empty-state-title').textContent = 'No active providers';
+          emptyAgenda.querySelector('p:last-child').textContent = 'There are no providers available for scheduling.';
+        }
+      } catch (err) {
+        showProviderAlert('danger', 'Dashboard Load Failed', err.message);
+        agendaTable.style.display = 'none';
+        emptyAgenda.style.display = 'block';
+        emptyAgenda.querySelector('.empty-state-title').textContent = 'Dashboard unavailable';
+        emptyAgenda.querySelector('p:last-child').textContent = err.message;
+      }
     }
+
+    initializeProviderDashboard();
   </script>
 </body>
 </html>
