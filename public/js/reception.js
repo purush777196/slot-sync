@@ -50,7 +50,9 @@
   function setLoading(isLoading) {
     const loadingEl = document.getElementById('scheduleLoading');
     const containerEl = document.getElementById('masterScheduleContainer');
+    const queueLoadingEl = document.getElementById('queueLoading');
     if (loadingEl) loadingEl.style.display = isLoading ? 'block' : 'none';
+    if (queueLoadingEl) queueLoadingEl.style.display = isLoading ? 'block' : 'none';
     if (containerEl && isLoading) containerEl.style.display = 'none';
   }
 
@@ -59,11 +61,18 @@
     const msgEl = document.getElementById('scheduleErrorMessage');
     if (msgEl) msgEl.textContent = message || 'Unable to load schedule.';
     if (errorEl) errorEl.style.display = 'flex';
+
+    const queueErrorEl = document.getElementById('queueError');
+    const queueMsgEl = document.getElementById('queueErrorMessage');
+    if (queueMsgEl) queueMsgEl.textContent = message || 'Unable to load queue.';
+    if (queueErrorEl) queueErrorEl.style.display = 'flex';
   }
 
   function hideError() {
     const errorEl = document.getElementById('scheduleError');
     if (errorEl) errorEl.style.display = 'none';
+    const queueErrorEl = document.getElementById('queueError');
+    if (queueErrorEl) queueErrorEl.style.display = 'none';
   }
 
   function populateProviderFilter(appointments) {
@@ -160,6 +169,77 @@
     });
   }
 
+  function getQueueBadgeClass(queueStatus) {
+    switch (queueStatus) {
+      case 'Expected':
+        return 'badge-secondary';
+      case 'Waiting':
+        return 'badge-warning';
+      case 'In-Session':
+        return 'badge-info';
+      case 'Completed':
+        return 'badge-success';
+      default:
+        return 'badge-secondary';
+    }
+  }
+
+  function renderQueueColumns() {
+    const search = (document.getElementById('queueSearchInput')?.value || '').trim().toLowerCase();
+    const columns = [
+      { status: 'Expected', listId: 'expectedQueue', countId: 'expectedCount' },
+      { status: 'Waiting', listId: 'waitingQueue', countId: 'waitingCount' },
+      { status: 'In-Session', listId: 'inSessionQueue', countId: 'inSessionCount' },
+      { status: 'Completed', listId: 'completedQueue', countId: 'completedCount' },
+    ];
+
+    const activeAppointments = allAppointments.filter((appt) => {
+      if (appt.status === 'Cancelled') return false;
+      if (search && !(appt.client_name || '').toLowerCase().includes(search)) return false;
+      return true;
+    });
+
+    columns.forEach(({ status, listId, countId }) => {
+      const listEl = document.getElementById(listId);
+      const countEl = document.getElementById(countId);
+      if (!listEl) return;
+
+      const items = activeAppointments
+        .filter((appt) => (appt.queue_status || 'Expected') === status)
+        .sort((a, b) => (a.time_slot || '').localeCompare(b.time_slot || ''));
+
+      if (countEl) countEl.textContent = String(items.length);
+      listEl.innerHTML = '';
+
+      if (items.length === 0) {
+        listEl.innerHTML = `<div class="queue-empty" style="padding: 16px; text-align: center; color: var(--text-muted, #64748b); font-size: 0.875rem;">No ${escapeHtml(status.toLowerCase())} clients</div>`;
+        return;
+      }
+
+      items.forEach((appt) => {
+        const isUrgent = /urgent/i.test(appt.notes || '');
+        const card = document.createElement('article');
+        card.className = 'queue-card';
+        if (isUrgent) {
+          card.style.borderLeft = '3px solid var(--danger, #ef4444)';
+        }
+        card.innerHTML = `
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 6px;">
+            <strong style="font-size: 0.95rem;">${escapeHtml(appt.client_name || '-')}</strong>
+            <span class="badge ${getQueueBadgeClass(status)}">${escapeHtml(status)}</span>
+          </div>
+          <div style="font-size: 0.8rem; color: var(--text-muted, #64748b); margin-bottom: 4px;">
+            <code>${escapeHtml(appt.booking_code || '-')}</code> · ${escapeHtml(formatTime(appt.time_slot))}
+            ${isUrgent ? ' · <span class="badge badge-danger">Urgent</span>' : ''}
+          </div>
+          <div style="font-size: 0.85rem;">${escapeHtml(appt.provider_name || '-')}</div>
+          <div style="font-size: 0.8rem; color: var(--text-muted, #64748b);">${escapeHtml(appt.service_name || '-')}</div>
+        `;
+        listEl.appendChild(card);
+      });
+    });
+  }
+
   async function loadSchedule() {
     const date = getSelectedDate();
     hideError();
@@ -170,9 +250,11 @@
       allAppointments = Array.isArray(data?.appointments) ? data.appointments : [];
       populateProviderFilter(allAppointments);
       renderScheduleTable();
+      renderQueueColumns();
     } catch (err) {
       allAppointments = [];
       renderScheduleTable();
+      renderQueueColumns();
       if (err.status === 401 || err.status === 403) {
         showError('Your session has expired or you are not authorized. Please sign in again.');
       } else {
@@ -195,6 +277,9 @@
     document.getElementById('scheduleSearchInput')?.addEventListener('input', renderScheduleTable);
     document.getElementById('scheduleRefreshBtn')?.addEventListener('click', loadSchedule);
     document.getElementById('scheduleRetryBtn')?.addEventListener('click', loadSchedule);
+    document.getElementById('queueSearchInput')?.addEventListener('input', renderQueueColumns);
+    document.getElementById('queueRefreshBtn')?.addEventListener('click', loadSchedule);
+    document.getElementById('queueRetryBtn')?.addEventListener('click', loadSchedule);
 
     document.getElementById('scheduleSortBtn')?.addEventListener('click', (e) => {
       sortAsc = !sortAsc;

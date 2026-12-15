@@ -118,11 +118,27 @@
     </section>
 
     <section class="panel" aria-labelledby="queueTitle">
-      <div class="panel-header">
+      <div class="panel-header" style="flex-wrap: wrap; gap: 12px;">
         <h2 class="panel-title" id="queueTitle">Live Check-In Queue</h2>
+        <div class="panel-actions" style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+          <input type="text" id="queueSearchInput" class="form-input" placeholder="Search queue by client..." style="max-width: 210px;" aria-label="Search queue by client name">
+          <button type="button" id="queueRefreshBtn" class="btn btn-primary btn-sm">Refresh Queue</button>
+        </div>
       </div>
       <div class="panel-body">
-        <div class="queue-columns" id="queueColumns">
+        <div id="queueLoading" style="display: none; padding: 16px; text-align: center; color: var(--text-muted, #64748b);">
+          Loading live queue...
+        </div>
+        <div id="queueError" class="alert alert-danger" style="display: none; margin-bottom: 16px;">
+          <div class="alert-content" style="display: flex; justify-content: space-between; align-items: center; width: 100%; gap: 12px;">
+            <div>
+              <div class="alert-title">Failed to load queue</div>
+              <div class="alert-message" id="queueErrorMessage"></div>
+            </div>
+            <button type="button" id="queueRetryBtn" class="btn btn-secondary btn-sm">Retry</button>
+          </div>
+        </div>
+        <div class="queue-columns" id="queueColumns" style="overflow-x: auto;">
           <div class="queue-column">
             <div class="queue-column-header expected">
               Expected
