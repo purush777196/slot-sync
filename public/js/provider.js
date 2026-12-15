@@ -160,15 +160,71 @@
           <span class="badge schedule-queue">Queue: ${escapeHtml(a.queue_status)}</span>
         </div>
         <div class="schedule-actions">
+          <button type="button" class="btn btn-sm btn-secondary notes-action">Notes</button>
           ${a.status === 'Confirmed' ? `
             <button type="button" class="btn btn-sm btn-success" data-status="Completed">Mark Completed</button>
             <button type="button" class="btn btn-sm btn-danger" data-status="Cancelled">Cancel</button>
-          ` : '—'}
+          ` : ''}
         </div>
-        <p class="schedule-notes">Notes: ${escapeHtml(a.notes || 'None')}</p>
+        ${a.notes?.trim() ? `<p class="schedule-notes"><strong>Notes</strong> ${escapeHtml(a.notes)}</p>` : ''}
       </article>
     `).join('');
+    schedule.querySelectorAll('.notes-action').forEach((button, index) => {
+      button.addEventListener('click', () => openNotes(appointments[index]));
+    });
   }
+
+  const notesModal = document.getElementById('provider-notes-modal');
+  const notesInput = document.getElementById('provider-notes-textarea');
+  const notesCount = document.getElementById('provider-notes-char-count');
+  const notesError = document.getElementById('provider-notes-error');
+  const cancelNotes = document.getElementById('cancel-provider-notes');
+  const saveNotes = document.getElementById('save-provider-notes-btn');
+
+  function updateNotesCount() {
+    notesCount.textContent = `${notesInput.value.length} / ${notesInput.maxLength}`;
+  }
+
+  function openNotes(appointment) {
+    notesModal.dataset.appointmentId = appointment.id;
+    document.getElementById('provider-notes-client').textContent =
+      `${appointment.booking_code} · ${appointment.client_name}`;
+    document.getElementById('provider-notes-details').textContent =
+      [appointment.service_name, formatDisplayDate(appointment.date), appointment.time_slot].filter(Boolean).join(' · ');
+    notesInput.value = appointment.notes ?? '';
+    notesError.textContent = '';
+    updateNotesCount();
+    notesModal.showModal();
+  }
+
+  notesInput.addEventListener('input', updateNotesCount);
+  cancelNotes.addEventListener('click', () => notesModal.close());
+  notesModal.addEventListener('cancel', event => {
+    if (saveNotes.disabled) event.preventDefault();
+  });
+  document.getElementById('provider-notes-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (saveNotes.disabled) return;
+    const id = notesModal.dataset.appointmentId;
+    const notes = notesInput.value;
+    window.SlotSyncUI.setButtonLoading(saveNotes, true, 'Saving...');
+    cancelNotes.disabled = notesInput.readOnly = true;
+    try {
+      await window.SlotSyncAPI.patch(`/api/provider/appointments/${id}/notes`, { notes });
+      notesModal.close();
+      window.SlotSyncToast.success('Session notes saved');
+      await loadSchedule();
+      if (document.activeElement === document.body) {
+        schedule.querySelector(`[data-appointment-id="${id}"] .notes-action`)?.focus();
+      }
+    } catch (err) {
+      notesError.textContent = err.message;
+      window.SlotSyncToast.error(err.message);
+    } finally {
+      cancelNotes.disabled = notesInput.readOnly = false;
+      window.SlotSyncUI.setButtonLoading(saveNotes, false);
+    }
+  });
 
   schedule.addEventListener('click', async event => {
     const btn = event.target.closest('.schedule-actions button[data-status]');

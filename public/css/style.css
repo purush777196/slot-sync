@@ -1627,11 +1627,73 @@ body {
 .schedule-actions .btn-success:hover:not(:disabled) { background: #10552e; }
 .schedule-actions .btn-danger:hover:not(:disabled) { background: #991b1b; }
 .schedule-actions .btn-sm:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.schedule-actions .notes-action {
+  background: var(--primary-light);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.schedule-actions .notes-action:hover { border-color: var(--primary); }
+
 .schedule-notes {
   grid-column: 1 / -1;
-  padding-top: .75rem;
-  border-top: 1px solid var(--border);
-  white-space: pre-wrap;
+  min-width: 0;
+  padding: .5rem .75rem;
+  background: var(--bg);
+  border-radius: var(--radius);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.schedule-notes strong { color: var(--text); margin-right: .5rem; }
+
+#provider-notes-modal {
+  width: min(34rem, calc(100% - 2rem));
+  margin: auto;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  overflow-wrap: anywhere;
+}
+
+#provider-notes-modal::backdrop { background: var(--modal-overlay); }
+#provider-notes-modal .modal-footer { flex-wrap: wrap; }
+
+#provider-notes-summary {
+  padding: .875rem 1rem;
+  margin-bottom: 1rem;
+  background: var(--primary-light);
+  border-radius: var(--radius);
+}
+
+#provider-notes-textarea {
+  display: block;
+  resize: vertical;
+  min-height: 8rem;
+  line-height: 1.5;
+}
+
+.notes-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: .75rem;
+  margin-top: .5rem;
+  font-size: .8125rem;
+  color: var(--text-muted);
+}
+
+#provider-notes-char-count {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+#provider-notes-error:not(:empty) {
+  background: var(--danger-light);
+  padding: .5rem;
+  margin-top: .75rem;
 }
 
 @media (max-width: 900px) {
