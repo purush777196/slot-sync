@@ -42,6 +42,11 @@
     <section class="panel" aria-labelledby="kpiTitle" style="margin-bottom: 1.5rem;">
       <div class="panel-header">
         <h2 class="panel-title" id="kpiTitle">Key Metrics</h2>
+        <div class="panel-actions" id="kpiRangeGroup" role="group" aria-label="Date range filter" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          <button type="button" class="btn btn-secondary btn-sm" data-range="7d">Last 7 Days</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-range="30d">Last 30 Days</button>
+          <button type="button" class="btn btn-primary btn-sm" data-range="all">All Time</button>
+        </div>
       </div>
       <div class="panel-body">
         <div class="kpi-grid" id="kpiGrid">
