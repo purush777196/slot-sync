@@ -25,6 +25,30 @@
       </div>
     </div>
 
+    <section id="provider-kpi-grid" class="kpi-grid" aria-label="Daily provider statistics" aria-live="polite" hidden>
+      <div class="kpi-card">
+        <h2 class="kpi-label" id="bookings-label">Today's Bookings</h2>
+        <strong class="kpi-value" id="active-count">—</strong>
+        <p id="booking-breakdown"></p>
+      </div>
+      <div class="kpi-card">
+        <h2 class="kpi-label">Slot Utilization</h2>
+        <strong class="kpi-value" id="slot-utilization">—</strong>
+        <p id="capacity-breakdown"></p>
+      </div>
+      <div class="kpi-card">
+        <h2 class="kpi-label">Estimated Revenue</h2>
+        <strong class="kpi-value" id="estimated-revenue">—</strong>
+        <p>Confirmed &amp; completed</p>
+      </div>
+      <div class="kpi-card">
+        <h2 class="kpi-label">7-Day Pipeline</h2>
+        <strong class="kpi-value" id="pipeline-count">—</strong>
+        <p id="cancelled-breakdown"></p>
+      </div>
+    </section>
+    <div id="provider-kpi-state" aria-live="polite"></div>
+
     <section class="panel" aria-labelledby="agendaTitle">
       <div class="panel-header provider-schedule-header">
         <h2 class="panel-title" id="agendaTitle">Appointments</h2>

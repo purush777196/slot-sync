@@ -3,7 +3,53 @@ const router = express.Router();
 const db = require('../database');
 const { AppError } = require('../middleware/errorHandler');
 const { isValidDate, isValidTime, parsePositiveInt, requireFields } = require('../utils/validators');
-const { timeToMinutes } = require('../utils/slotEngine');
+const { timeToMinutes, generateSlots } = require('../utils/slotEngine');
+
+router.get('/:id/stats', (req, res, next) => {
+  try {
+    const providerId = parsePositiveInt(req.params.id, 'provider id');
+    const { date = db.prepare("SELECT date('now', 'localtime')").pluck().get() } = req.query;
+    if (!isValidDate(date)) throw new AppError('Invalid date (YYYY-MM-DD)', 400);
+
+    const provider = db.prepare(
+      'SELECT start_hour, end_hour, slot_duration, buffer_minutes FROM providers WHERE id = ?'
+    ).get(providerId);
+    if (!provider) throw new AppError('Provider not found', 404);
+
+    const isBlocked = Boolean(db.prepare(
+      'SELECT 1 FROM blocked_slots WHERE provider_id = ? AND date = ?'
+    ).get(providerId, date));
+    const totalCapacitySlots = isBlocked ? 0 : generateSlots({
+      startHour: provider.start_hour,
+      endHour: provider.end_hour,
+      slotDuration: provider.slot_duration,
+      bufferMinutes: provider.buffer_minutes
+    }).length;
+
+    const daily = db.prepare(
+      `SELECT COUNT(*) FILTER (WHERE a.status = 'Confirmed') AS confirmedCount,
+              COUNT(*) FILTER (WHERE a.status = 'Completed') AS completedCount,
+              COUNT(*) FILTER (WHERE a.status = 'Cancelled') AS cancelledCount,
+              COALESCE(SUM(s.price) FILTER (WHERE a.status IN ('Confirmed', 'Completed')), 0) AS estimatedRevenue
+       FROM appointments a LEFT JOIN services s ON s.id = a.service_id
+       WHERE a.provider_id = ? AND a.date = ?`
+    ).get(providerId, date);
+    const totalActive = daily.confirmedCount + daily.completedCount;
+    const utilizationPercent = totalCapacitySlots > 0
+      ? Math.min(100, Math.round((totalActive / totalCapacitySlots) * 100)) : 0;
+    const upcomingWeekCount = db.prepare(
+      `SELECT COUNT(*) FROM appointments WHERE provider_id = ? AND status = 'Confirmed'
+       AND date >= ? AND date <= date(?, '+7 days')`
+    ).pluck().get(providerId, date, date);
+
+    res.json({
+      providerId, date, isBlocked,
+      stats: { ...daily, totalActive, totalCapacitySlots, utilizationPercent, upcomingWeekCount }
+    });
+  } catch (err) {
+    next(err);
+  }
+});
 
 router.patch('/:id/schedule', (req, res, next) => {
   try {

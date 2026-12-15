@@ -1442,6 +1442,37 @@ body {
 }
 
 /* Provider dashboard */
+#provider-kpi-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+#provider-kpi-grid[hidden] { display: none; }
+#provider-kpi-grid[aria-busy] p { visibility: hidden; }
+#provider-kpi-state:not(:empty) { margin-bottom: 1.5rem; }
+
+#provider-kpi-grid .kpi-card {
+  flex-direction: column;
+  gap: .5rem;
+  padding: 1.25rem;
+  border-top: 3px solid var(--primary);
+  overflow-wrap: anywhere;
+}
+
+#provider-kpi-grid .kpi-card:nth-child(2) { border-top-color: var(--warning); }
+#provider-kpi-grid .kpi-card:nth-child(3) { border-top-color: var(--success); }
+#provider-kpi-grid .kpi-card:nth-child(4) { border-top-color: var(--secondary); }
+#provider-kpi-grid .kpi-label { margin: 0; font-weight: 600; }
+#provider-kpi-grid .kpi-value { font-variant-numeric: tabular-nums; }
+#provider-kpi-grid p { font-size: .8125rem; color: var(--text-muted); }
+
+@media (max-width: 1050px) {
+  #provider-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 560px) {
+  #provider-kpi-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
 .provider-dashboard .nav-links {
   min-width: 0;
   overflow-x: auto;

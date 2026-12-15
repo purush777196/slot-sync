@@ -22,6 +22,49 @@
   let providers = [];
   let selectedProviderId = null;
   let requestId = 0;
+  let statsRequestId = 0;
+  const kpiGrid = document.getElementById('provider-kpi-grid');
+  const kpiState = document.getElementById('provider-kpi-state');
+  const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+
+  async function loadStats() {
+    if (!selectedProviderId) return;
+    const request = ++statsRequestId;
+    const date = dateFilter.value || localDate(new Date());
+    kpiState.replaceChildren();
+    kpiGrid.hidden = false;
+    kpiGrid.setAttribute('aria-busy', 'true');
+    kpiGrid.querySelectorAll('.kpi-value').forEach(value => { value.textContent = '—'; });
+    document.getElementById('bookings-label').textContent = date === localDate(new Date())
+      ? "Today's Bookings" : `Bookings · ${formatDisplayDate(date)}`;
+    try {
+      const { stats, isBlocked } = await window.SlotSyncAPI.get(
+        `/api/provider/${selectedProviderId}/stats?date=${date}`
+      );
+      if (request !== statsRequestId) return;
+      document.getElementById('active-count').textContent = stats.totalActive;
+      document.getElementById('booking-breakdown').textContent =
+        `${stats.confirmedCount} Confirmed • ${stats.completedCount} Completed`;
+      document.getElementById('slot-utilization').textContent = `${stats.utilizationPercent}%`;
+      document.getElementById('capacity-breakdown').textContent = isBlocked
+        ? 'Date Blocked' : `${stats.totalActive} of ${stats.totalCapacitySlots} slots filled`;
+      document.getElementById('estimated-revenue').textContent = dollars.format(stats.estimatedRevenue);
+      document.getElementById('pipeline-count').textContent = stats.upcomingWeekCount;
+      document.getElementById('cancelled-breakdown').textContent =
+        `${stats.cancelledCount} cancelled on selected date`;
+    } catch (err) {
+      if (request !== statsRequestId) return;
+      kpiGrid.hidden = true;
+      window.SlotSyncUI.showError(kpiState, `Daily statistics unavailable. ${err.message}`, loadStats);
+    } finally {
+      if (request === statsRequestId) kpiGrid.removeAttribute('aria-busy');
+    }
+  }
+
+  function refreshDashboard() {
+    loadStats();
+    return loadSchedule();
+  }
 
   function showProfile(provider) {
     banner.hidden = false;
@@ -84,7 +127,7 @@
     try {
       await window.SlotSyncAPI.patch(`/api/provider/appointments/${id}/status`, payload);
       window.SlotSyncToast.success(cancelling ? 'Appointment cancelled' : 'Appointment marked as completed');
-      await loadSchedule();
+      await refreshDashboard();
     } catch (err) {
       window.SlotSyncToast.error(err.message);
     } finally {
@@ -121,7 +164,7 @@
     populateSettings(provider);
     saveBtn.disabled = false;
     renderTimeOffList();
-    return loadSchedule();
+    return refreshDashboard();
   }
 
   async function initialize() {
@@ -143,11 +186,11 @@
 
   function setDate(date) {
     dateFilter.value = date;
-    loadSchedule();
+    refreshDashboard();
   }
 
   selector.addEventListener('change', selectProvider);
-  dateFilter.addEventListener('change', loadSchedule);
+  dateFilter.addEventListener('change', refreshDashboard);
   statusFilter.addEventListener('change', loadSchedule);
   document.getElementById('provider-all-dates-btn').addEventListener('click', () => setDate(''));
   document.getElementById('todayAgendaDay').addEventListener('click', () => setDate(today));
@@ -190,6 +233,7 @@
       const { provider } = await window.SlotSyncAPI.patch(`/api/provider/${providerId}/schedule`, payload);
       Object.assign(providers.find(p => p.id === providerId), provider);
       showProfile(provider);
+      loadStats();
       window.SlotSyncToast.success('Schedule settings updated');
     } catch (err) {
       window.SlotSyncToast.error(err.message);
