@@ -15,6 +15,10 @@
   const selector = document.getElementById('provider-select');
   const dateFilter = document.getElementById('provider-date-filter');
   const statusFilter = document.getElementById('provider-status-filter');
+  const clientSearch = document.getElementById('provider-client-search');
+  const queueFilter = document.getElementById('provider-queue-filter');
+  const scheduleCount = document.getElementById('provider-schedule-count');
+  let searchTimer;
   const banner = document.getElementById('provider-profile-banner');
   const schedule = document.getElementById('provider-appointments-container');
   const today = localDate(new Date());
@@ -193,8 +197,14 @@
   }
 
   function renderSchedule(appointments) {
+    scheduleCount.textContent = `Showing ${appointments.length} appointment${appointments.length === 1 ? '' : 's'}`;
     if (!appointments.length) {
-      window.SlotSyncUI.showEmpty(schedule, 'No appointments', 'Try another date, provider or status.');
+      const filtered = clientSearch.value.trim() || statusFilter.value !== 'all' || queueFilter.value !== 'all';
+      if (filtered) {
+        window.SlotSyncUI.showEmpty(schedule, 'No matching appointments', 'Try another search or reset the status and queue filters.');
+      } else {
+        window.SlotSyncUI.showEmpty(schedule, 'No appointments', 'Try another date or provider.');
+      }
       return;
     }
     const colors = { Confirmed: 'info', Completed: 'success', Cancelled: 'danger' };
@@ -309,16 +319,22 @@
   });
 
   function showFailure(err, retry) {
+    scheduleCount.textContent = '';
     window.SlotSyncUI.showError(schedule, err.message, retry);
     window.SlotSyncToast.error(err.message);
   }
 
   async function loadSchedule() {
+    clearTimeout(searchTimer);
     if (!selectedProviderId) return;
     const request = ++requestId;
     const query = new URLSearchParams({ providerId: selectedProviderId });
     if (dateFilter.value) query.set('date', dateFilter.value);
     query.set('status', statusFilter.value);
+    query.set('queueStatus', queueFilter.value);
+    const search = clientSearch.value.trim();
+    if (search) query.set('search', search);
+    scheduleCount.textContent = 'Loading…';
     window.SlotSyncUI.showLoading('#provider-appointments-container', 'Loading appointments...');
     try {
       const data = await window.SlotSyncAPI.get(`/api/provider/appointments?${query}`);
@@ -375,6 +391,18 @@
   selector.addEventListener('change', selectProvider);
   dateFilter.addEventListener('change', () => setDate(dateFilter.value));
   statusFilter.addEventListener('change', loadSchedule);
+  queueFilter.addEventListener('change', loadSchedule);
+  clientSearch.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    requestId++;
+    searchTimer = setTimeout(loadSchedule, 250);
+  });
+  document.getElementById('provider-reset-filters-btn').addEventListener('click', () => {
+    clientSearch.value = '';
+    statusFilter.value = 'all';
+    queueFilter.value = 'all';
+    loadSchedule();
+  });
   document.getElementById('provider-all-dates-btn').addEventListener('click', () => setDate(''));
   document.getElementById('todayAgendaDay').addEventListener('click', () => setDate(today));
   document.getElementById('previousAgendaDay').addEventListener('click', () => setDate(shiftDate(dateFilter.value || today, -1)));

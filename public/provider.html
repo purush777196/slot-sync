@@ -83,6 +83,23 @@
               <option>Cancelled</option>
             </select>
           </div>
+          <div>
+            <label class="form-label" for="provider-client-search">Client Search</label>
+            <input type="search" id="provider-client-search" class="form-input"
+                   placeholder="Search client name, email, or SS-XXXX...">
+          </div>
+          <div>
+            <label class="form-label" for="provider-queue-filter">Queue Status</label>
+            <select id="provider-queue-filter" class="form-select">
+              <option value="all">All Queue States</option>
+              <option>Expected</option>
+              <option>Waiting</option>
+              <option value="In-Session">In Session</option>
+              <option>Completed</option>
+            </select>
+          </div>
+          <button type="button" class="btn btn-secondary" id="provider-reset-filters-btn">Reset Filters</button>
+          <span class="badge badge-info" id="provider-schedule-count" role="status"></span>
         </div>
         <div id="provider-profile-banner" hidden></div>
         <div id="provider-appointments-container" aria-live="polite"></div>
