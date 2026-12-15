@@ -372,6 +372,38 @@ router.post('/appointments', (req, res, next) => {
   }
 });
 
+// Register lookup before /appointments/:id so Express treats it as a literal path.
+router.get('/appointments/lookup', (req, res, next) => {
+  try {
+    const code = typeof req.query.code === 'string' ? req.query.code.trim() : '';
+    const email = typeof req.query.email === 'string' ? req.query.email.trim() : '';
+
+    if (!code && !email) {
+      throw new AppError('Provide a booking code or email to look up appointments', 400);
+    }
+    if (!code && !isValidEmail(email)) {
+      throw new AppError('Invalid email address', 400);
+    }
+
+    const condition = code
+      ? 'UPPER(a.booking_code) = UPPER(?)'
+      : 'LOWER(a.client_email) = LOWER(?)';
+    const rows = db.prepare(
+      `SELECT a.*, p.name AS provider_name, p.specialty,
+              s.name AS service_name, s.duration_minutes, s.price
+       FROM appointments a
+       JOIN providers p ON p.id = a.provider_id
+       JOIN services s ON s.id = a.service_id
+       WHERE ${condition}
+       ORDER BY a.date DESC, a.time_slot DESC`
+    ).all(code || email);
+
+    res.json({ count: rows.length, appointments: rows });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // GET /api/appointments/:id - Get appointment details
 router.get('/appointments/:id', (req, res, next) => {
   try {
