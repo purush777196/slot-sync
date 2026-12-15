@@ -269,4 +269,25 @@ router.put('/providers/:id', (req, res, next) => {
   }
 });
 
+// PATCH /api/admin/providers/:id/toggle - Toggle provider active/inactive status
+router.patch('/providers/:id/toggle', (req, res, next) => {
+  try {
+    const id = parsePositiveInt(req.params.id, 'provider id');
+    const existing = db.prepare('SELECT * FROM providers WHERE id = ?').get(id);
+    if (!existing) {
+      throw new AppError('Provider not found', 404);
+    }
+
+    const nextActive = typeof req.body?.active === 'boolean'
+      ? (req.body.active ? 1 : 0)
+      : (existing.active ? 0 : 1);
+
+    db.prepare('UPDATE providers SET active = ? WHERE id = ?').run(nextActive, id);
+    const provider = db.prepare('SELECT * FROM providers WHERE id = ?').get(id);
+    res.json({ provider });
+  } catch (err) {
+    next(err);
+  }
+});
+
 module.exports = router;
