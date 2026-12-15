@@ -6,6 +6,7 @@
   let selectedDate = null;
   let selectedTimeSlot = null;
   let selectedSlotButton = null;
+  let searchDebounceTimer = null;
 
   // DOM Elements
   const providerSelector = document.getElementById('providerSelector');
@@ -33,6 +34,12 @@
   const bookingsTableBody = document.getElementById('bookingsTableBody');
   const noBookings = document.getElementById('noBookings');
 
+  // Filter Elements
+  const providerSearchInput = document.getElementById('provider-search');
+  const specialtyFilterSelect = document.getElementById('specialty-filter');
+  const clearFiltersBtn = document.getElementById('clear-provider-filters');
+  const providerCountBadge = document.getElementById('providerCount');
+
   // Initialize date picker
   const today = getTodayDateString();
   datePicker.min = today;
@@ -41,9 +48,14 @@
   // ===========================
   // API Helpers
   // ===========================
-  async function fetchProviders() {
+  async function fetchProviders(search = '', specialty = '') {
     try {
-      const response = await window.SlotSyncAPI.get('/api/providers');
+      const params = new URLSearchParams();
+      if (search) params.append('search', search);
+      if (specialty) params.append('specialty', specialty);
+      const queryString = params.toString();
+      const url = `/api/providers${queryString ? '?' + queryString : ''}`;
+      const response = await window.SlotSyncAPI.get(url);
       return response.providers || [];
     } catch (err) {
       throw new Error(err.message || 'Failed to load providers');
@@ -59,9 +71,13 @@
     }
   }
 
-  async function fetchProviderSlots(providerId, date) {
+  async function fetchProviderSlots(providerId, date, serviceId = null) {
     try {
-      const response = await window.SlotSyncAPI.get(`/api/providers/${providerId}/slots?date=${date}`);
+      const params = new URLSearchParams();
+      params.append('providerId', providerId);
+      params.append('date', date);
+      if (serviceId) params.append('serviceId', serviceId);
+      const response = await window.SlotSyncAPI.get(`/api/slots?${params.toString()}`);
       return response;
     } catch (err) {
       throw new Error(err.message || 'Failed to load available slots');
@@ -99,12 +115,15 @@
   // ===========================
   // UI Rendering
   // ===========================
-  function renderProviders(providers) {
+  function renderProviders(providers, updateFilters = false) {
     if (!providers || providers.length === 0) {
       window.SlotSyncUI.showEmpty('#providerSelector', {
-        title: 'No providers available',
-        message: 'There are no active providers at the moment.'
+        title: 'No providers found',
+        message: 'Try adjusting your search or filter criteria.'
       });
+      if (providerCountBadge) {
+        providerCountBadge.textContent = 'Showing 0 providers';
+      }
       return;
     }
 
@@ -114,7 +133,7 @@
       <div class="provider-card" data-provider-id="${provider.id}" tabindex="0" role="button" aria-pressed="false">
         <div class="provider-card-name">${escapeHtml(provider.name)}</div>
         <div class="provider-card-specialty">${escapeHtml(provider.specialty)}</div>
-        <div class="provider-card-hours">${provider.hours_start} - ${provider.hours_end} • ${provider.slot_duration_minutes}min slots</div>
+        <div class="provider-card-hours">${provider.start_hour} - ${provider.end_hour} • ${provider.slot_duration}min slots</div>
       </div>
     `).join('');
 
@@ -127,6 +146,29 @@
         }
       });
     });
+
+    if (providerCountBadge) {
+      providerCountBadge.textContent = `Showing ${providers.length} provider${providers.length !== 1 ? 's' : ''}`;
+    }
+
+    if (updateFilters) {
+      populateSpecialtyFilter(providers);
+    }
+  }
+
+  function populateSpecialtyFilter(providers) {
+    if (!specialtyFilterSelect) return;
+
+    const specialties = [...new Set(providers.map(p => p.specialty).filter(Boolean))].sort();
+    const currentValue = specialtyFilterSelect.value;
+
+    specialtyFilterSelect.innerHTML = '<option value="">All Specialties</option>' +
+      specialties.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+
+    // Restore selection if it still exists
+    if (specialties.includes(currentValue)) {
+      specialtyFilterSelect.value = currentValue;
+    }
   }
 
   function selectProvider(providerId) {
@@ -136,7 +178,7 @@
       card.classList.toggle('active', isActive);
       card.setAttribute('aria-pressed', isActive);
     });
-    renderSlots();
+    loadSlotsForDate();
     updateServiceOptions();
   }
 
@@ -150,14 +192,27 @@
     if (!selectedProviderId || !selectedDate) {
       slotGrid.innerHTML = '';
       emptySlots.style.display = 'block';
+      emptySlots.querySelector('.empty-state-title').textContent = 'Select a provider and date';
+      emptySlots.querySelector('p:last-child').textContent = 'Choose a provider and date to see available time slots';
+      slotCount.textContent = '0 slots available';
+      return;
+    }
+
+    // Handle blocked provider
+    if (slotsData?.isBlocked) {
+      slotGrid.innerHTML = '';
+      emptySlots.style.display = 'block';
+      emptySlots.querySelector('.empty-state-title').textContent = 'Provider Unavailable';
+      emptySlots.querySelector('p:last-child').textContent = slotsData.blockReason || 'This provider is not available on the selected date';
       slotCount.textContent = '0 slots available';
       return;
     }
 
     const slots = slotsData?.slots || [];
-    const availableCount = slots.filter(s => s.available).length;
+    const availableCount = slotsData?.availableCount ?? slots.filter(s => s.available).length;
+    const totalCount = slotsData?.totalCount ?? slots.length;
 
-    slotCount.textContent = `${availableCount} of ${slots.length} slots available`;
+    slotCount.textContent = `${availableCount} of ${totalCount} slots available`;
 
     if (slots.length === 0) {
       slotGrid.innerHTML = '';
@@ -167,19 +222,32 @@
       return;
     }
 
+    if (availableCount === 0) {
+      slotGrid.innerHTML = '';
+      emptySlots.style.display = 'block';
+      emptySlots.querySelector('.empty-state-title').textContent = 'No open slots available';
+      emptySlots.querySelector('p:last-child').textContent = 'All slots are booked for this date. Try a different date or join the waitlist.';
+      return;
+    }
+
     emptySlots.style.display = 'none';
-    slotGrid.innerHTML = slots.map(slot => `
-      <button class="slot-btn ${slot.available ? 'available' : 'booked'}"
-              data-time="${escapeHtml(slot.time)}"
-              data-available="${slot.available}"
-              role="option"
-              aria-selected="false"
-              ${!slot.available ? 'disabled' : ''}
-              tabindex="${slot.available ? '0' : '-1'}">
-        <span class="slot-time">${escapeHtml(formatTimeLabel(slot.time))}</span>
-        <span class="slot-status">${slot.available ? 'Available' : 'Booked'}</span>
-      </button>
-    `).join('');
+    slotGrid.innerHTML = slots.map(slot => {
+      const timeValue = slot.start; // Use start time as the time_slot value
+      const timeLabel = formatTimeLabel(slot.start);
+      const durationLabel = slot.duration ? ` (${slot.duration}min)` : '';
+      return `
+        <button class="slot-btn ${slot.available ? 'available' : 'booked'}"
+                data-time="${escapeHtml(timeValue)}"
+                data-available="${slot.available}"
+                role="option"
+                aria-selected="false"
+                ${!slot.available ? 'disabled' : ''}
+                tabindex="${slot.available ? '0' : '-1'}">
+          <span class="slot-time">${escapeHtml(timeLabel)}${durationLabel}</span>
+          <span class="slot-status">${slot.available ? 'Available' : 'Booked'}</span>
+        </button>
+      `;
+    }).join('');
 
     slotGrid.querySelectorAll('.slot-btn.available').forEach(btn => {
       btn.addEventListener('click', () => selectTimeSlot(btn));
@@ -195,9 +263,10 @@
   async function loadSlotsForDate() {
     if (!selectedProviderId || !selectedDate) return;
 
+    const serviceId = serviceSelect.value ? parseInt(serviceSelect.value, 10) : null;
     window.SlotSyncUI.showLoading('#slotGrid');
     try {
-      const data = await fetchProviderSlots(selectedProviderId, selectedDate);
+      const data = await fetchProviderSlots(selectedProviderId, selectedDate, serviceId);
       renderSlots(data);
     } catch (err) {
       window.SlotSyncUI.showError('#slotGrid', err.message, () => loadSlotsForDate());
@@ -207,12 +276,12 @@
 
   function selectTimeSlot(button) {
     if (selectedSlotButton) {
-      selectedSlotButton.classList.remove('selected');
+      selectedSlotButton.classList.remove('is-selected');
       selectedSlotButton.setAttribute('aria-selected', 'false');
     }
     selectedSlotButton = button;
     selectedTimeSlot = button.dataset.time;
-    button.classList.add('selected');
+    button.classList.add('is-selected');
     button.setAttribute('aria-selected', 'true');
     showBookingForm();
   }
@@ -229,7 +298,7 @@
     selectSlotPrompt.style.display = 'block';
     bookingForm.classList.add('hidden');
     if (selectedSlotButton) {
-      selectedSlotButton.classList.remove('selected');
+      selectedSlotButton.classList.remove('is-selected');
       selectedSlotButton.setAttribute('aria-selected', 'false');
       selectedSlotButton = null;
       selectedTimeSlot = null;
@@ -318,13 +387,63 @@
   }
 
   // ===========================
+  // Filter Functions
+  // ===========================
+  function debouncedFetchAndRenderProviders() {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = setTimeout(async () => {
+      const search = providerSearchInput?.value?.trim() || '';
+      const specialty = specialtyFilterSelect?.value || '';
+
+      window.SlotSyncUI.showLoading('#providerSelector');
+      try {
+        const providers = await fetchProviders(search, specialty);
+        window.__cachedProviders = providers;
+        renderProviders(providers, false);
+      } catch (err) {
+        window.SlotSyncUI.showError('#providerSelector', err.message, () => debouncedFetchAndRenderProviders());
+        window.SlotSyncToast.error('Failed to load providers: ' + err.message);
+      }
+    }, 250);
+  }
+
+  function clearAllFilters() {
+    if (providerSearchInput) providerSearchInput.value = '';
+    if (specialtyFilterSelect) specialtyFilterSelect.value = '';
+    debouncedFetchAndRenderProviders();
+  }
+
+  // ===========================
   // Event Listeners
   // ===========================
+  // Provider search with debounce
+  if (providerSearchInput) {
+    providerSearchInput.addEventListener('input', debouncedFetchAndRenderProviders);
+  }
+
+  // Specialty filter change
+  if (specialtyFilterSelect) {
+    specialtyFilterSelect.addEventListener('change', debouncedFetchAndRenderProviders);
+  }
+
+  // Clear filters button
+  if (clearFiltersBtn) {
+    clearFiltersBtn.addEventListener('click', clearAllFilters);
+  }
+
   datePicker.addEventListener('change', () => {
     selectedDate = datePicker.value;
     loadSlotsForDate();
     hideBookingForm();
   });
+
+  // Service select change - reload slots with new service duration
+  if (serviceSelect) {
+    serviceSelect.addEventListener('change', () => {
+      loadSlotsForDate();
+      hideBookingForm();
+    });
+  }
 
   bookingForm.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -430,7 +549,7 @@
       window.__cachedProviders = providers;
       window.__cachedServices = services;
 
-      renderProviders(providers);
+      renderProviders(providers, true); // Update filters on initial load
       updateServiceOptions();
 
       selectedDate = today;
