@@ -18,6 +18,8 @@
   const clientSearch = document.getElementById('provider-client-search');
   const queueFilter = document.getElementById('provider-queue-filter');
   const scheduleCount = document.getElementById('provider-schedule-count');
+  const exportBtn = document.getElementById('export-provider-csv-btn');
+  const printBtn = document.getElementById('print-provider-roster-btn');
   let searchTimer;
   const banner = document.getElementById('provider-profile-banner');
   const schedule = document.getElementById('provider-appointments-container');
@@ -347,13 +349,26 @@
     window.SlotSyncToast.error(err.message);
   }
 
+  function rosterFilters() {
+    const query = new URLSearchParams();
+    if (dateFilter.value) query.set('date', dateFilter.value);
+    query.set('status', statusFilter.value);
+    return query;
+  }
+
+  exportBtn.addEventListener('click', () => {
+    window.SlotSyncToast.info('Downloading schedule CSV...');
+    window.location.href = `/api/provider/${selectedProviderId}/export?${rosterFilters()}`;
+  });
+  printBtn.addEventListener('click', () => window.print());
+
   async function loadSchedule() {
     clearTimeout(searchTimer);
     if (!selectedProviderId) return;
     const request = ++requestId;
-    const query = new URLSearchParams({ providerId: selectedProviderId });
-    if (dateFilter.value) query.set('date', dateFilter.value);
-    query.set('status', statusFilter.value);
+    printBtn.disabled = true;
+    const query = rosterFilters();
+    query.set('providerId', selectedProviderId);
     query.set('queueStatus', queueFilter.value);
     const search = clientSearch.value.trim();
     if (search) query.set('search', search);
@@ -363,6 +378,10 @@
       const data = await window.SlotSyncAPI.get(`/api/provider/appointments?${query}`);
       if (request !== requestId) return;
       renderSchedule(data.appointments);
+      const dateLabel = dateFilter.value ? formatDisplayDate(dateFilter.value) : 'All dates';
+      document.getElementById('roster-print-title').textContent =
+        `SlotSync · ${data.provider.name} · ${dateLabel}`;
+      printBtn.disabled = false;
     } catch (err) {
       if (request === requestId) showFailure(err, loadSchedule);
     }
@@ -371,6 +390,7 @@
   function selectProvider() {
     weekStrip.replaceChildren();
     selectedProviderId = Number(selector.value);
+    exportBtn.disabled = false;
     const provider = providers.find(p => p.id === selectedProviderId);
     showProfile(provider);
     populateSettings(provider);
@@ -416,6 +436,7 @@
   statusFilter.addEventListener('change', loadSchedule);
   queueFilter.addEventListener('change', loadSchedule);
   clientSearch.addEventListener('input', () => {
+    printBtn.disabled = true;
     clearTimeout(searchTimer);
     requestId++;
     searchTimer = setTimeout(loadSchedule, 250);
