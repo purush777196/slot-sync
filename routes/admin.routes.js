@@ -4,6 +4,8 @@ const db = require('../database');
 const { AppError } = require('../middleware/errorHandler');
 const {
   isNonEmptyString,
+  isValidDate,
+  isValidDateRange,
   isValidTime,
   isValidTimeRange,
   parsePositiveInt,
@@ -446,6 +448,132 @@ router.get('/analytics/hourly', (req, res, next) => {
     }));
 
     res.json({ range, hours });
+  } catch (err) {
+    next(err);
+  }
+});
+
+function escapeCsvCell(value) {
+  if (value === null || value === undefined) return '';
+  const str = String(value);
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+// GET /api/admin/export/csv - Download filtered appointments as CSV
+// Optional query: range=7d|30d|all, from=YYYY-MM-DD, to=YYYY-MM-DD, providerId, status
+router.get('/export/csv', (req, res, next) => {
+  try {
+    const { range, startDate } = resolveDateRangeFilter(req.query.range);
+    const { from, to, providerId, status } = req.query;
+
+    const conditions = [];
+    const params = [];
+
+    if (from || to) {
+      if (from && !isValidDate(from)) {
+        throw new AppError('Invalid from date (expected YYYY-MM-DD)', 400);
+      }
+      if (to && !isValidDate(to)) {
+        throw new AppError('Invalid to date (expected YYYY-MM-DD)', 400);
+      }
+      if (from && to && !isValidDateRange(from, to)) {
+        throw new AppError('to date must not be before from date', 400);
+      }
+      if (from) {
+        conditions.push('a.date >= ?');
+        params.push(from);
+      }
+      if (to) {
+        conditions.push('a.date <= ?');
+        params.push(to);
+      }
+    } else if (startDate) {
+      conditions.push('a.date >= ?');
+      params.push(startDate);
+    }
+
+    if (providerId !== undefined && providerId !== '' && providerId !== 'all') {
+      const parsedProviderId = parsePositiveInt(providerId, 'providerId');
+      conditions.push('a.provider_id = ?');
+      params.push(parsedProviderId);
+    }
+
+    if (status && status !== 'all') {
+      if (!['Confirmed', 'Completed', 'Cancelled', 'No-Show'].includes(status)) {
+        throw new AppError('Invalid status filter', 400);
+      }
+      conditions.push('a.status = ?');
+      params.push(status);
+    }
+
+    const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const rows = db.prepare(`
+      SELECT
+        a.id,
+        a.booking_code,
+        a.date,
+        a.time_slot,
+        a.status,
+        a.queue_status,
+        a.client_name,
+        a.client_email,
+        p.name AS provider_name,
+        p.specialty AS provider_specialty,
+        s.name AS service_name,
+        s.price AS service_price,
+        a.notes,
+        a.created_at
+      FROM appointments a
+      JOIN providers p ON a.provider_id = p.id
+      LEFT JOIN services s ON a.service_id = s.id
+      ${whereSql}
+      ORDER BY a.date DESC, a.time_slot ASC, a.id DESC
+    `).all(...params);
+
+    const headers = [
+      'ID',
+      'Booking Code',
+      'Date',
+      'Time',
+      'Status',
+      'Queue Status',
+      'Client Name',
+      'Client Email',
+      'Provider',
+      'Specialty',
+      'Service',
+      'Price',
+      'Notes',
+      'Created At',
+    ];
+
+    const lines = [
+      headers.join(','),
+      ...rows.map(r => [
+        r.id,
+        r.booking_code,
+        r.date,
+        r.time_slot,
+        r.status,
+        r.queue_status,
+        r.client_name,
+        r.client_email,
+        r.provider_name,
+        r.provider_specialty,
+        r.service_name || '',
+        r.service_price !== null && r.service_price !== undefined ? Number(r.service_price).toFixed(2) : '',
+        r.notes || '',
+        r.created_at || '',
+      ].map(escapeCsvCell).join(',')),
+    ];
+
+    const filename = `appointments-${range}.csv`;
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(lines.join('\n'));
   } catch (err) {
     next(err);
   }
