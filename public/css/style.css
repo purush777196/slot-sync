@@ -1348,6 +1348,99 @@ body {
   }
 }
 
+.client-portal .provider-filters {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin-bottom: 1rem;
+}
+
+.client-portal .provider-filters .form-group {
+  flex: 1 1 12rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.client-portal #datePicker { max-width: 200px; }
+
+.client-portal .slot-btn.booked,
+.client-portal .slot-btn.available:not(.is-selected) {
+  color: var(--text);
+  opacity: 1;
+}
+
+.client-portal .slot-btn.available:hover:not(.is-selected) {
+  background: var(--success-light);
+  border-color: var(--text);
+}
+
+.client-portal .slot-btn.available.is-selected {
+  background: #1d4ed8;
+  border-color: var(--primary);
+  color: white;
+}
+
+.client-portal .slot-status { font-size: .75rem; }
+
+.client-portal :is(button, input, select, textarea, a, [tabindex]):focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+  scroll-margin-block: 5rem;
+}
+
+.client-portal .modal-overlay:not(.active) {
+  display: none;
+}
+
+@media screen and (max-width: 768px) {
+  .client-portal :is(.panel-header, .modal-header, .panel-body, .modal-body, .modal-footer) {
+    padding: 1rem;
+    flex-wrap: wrap;
+    gap: .75rem;
+  }
+
+  .client-portal :is(.provider-filters, .provider-selector, .form-row, .lookup-bar, .modal-footer, #bookingForm > .flex) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .75rem;
+  }
+
+  .client-portal :is(.provider-card, .form-group, .form-input, .form-select, .form-textarea, .btn, .modal) {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .client-portal :is(.btn, .form-input, .form-select) { min-height: 44px; }
+  .client-portal :is(.form-input, .form-select, .form-textarea) { font-size: 1rem; }
+  .client-portal .provider-card { padding: .875rem; }
+  .client-portal #datePicker { max-width: 100%; }
+  .client-portal .date-picker { flex-wrap: wrap; }
+
+  .client-portal .slot-grid,
+  .client-portal #reschedule-slot-grid {
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  }
+
+  .client-portal .slot-btn { aspect-ratio: auto; min-height: 44px; }
+  .client-portal #booking-summary-card {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    padding: 1rem;
+    gap: .75rem;
+  }
+
+  .client-portal .modal-overlay { padding: .75rem; }
+  .client-portal .modal {
+    margin: 0;
+    max-height: calc(100dvh - 1.5rem);
+    overscroll-behavior: contain;
+  }
+
+  .client-portal #booking-receipt-modal dl { gap: .5rem .75rem; }
+}
+
 /* Utilities */
 .text-center { text-align: center; }
 .text-right { text-align: right; }

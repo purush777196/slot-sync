@@ -35,6 +35,45 @@
   const keepBtn = document.getElementById('keep-appointment-btn');
   const confirmBtn = document.getElementById('confirm-cancel-btn');
 
+  let activeDialog = null;
+
+  function openDialog(modal, initialFocus, dismiss) {
+    activeDialog = { modal, dismiss };
+    document.querySelectorAll('main, .navbar').forEach(element => { element.inert = true; });
+    modal.classList.add('active');
+    initialFocus.focus();
+  }
+
+  function hideDialog(modal) {
+    activeDialog = null;
+    modal.classList.remove('active');
+    document.querySelectorAll('main, .navbar').forEach(element => { element.inert = false; });
+  }
+
+  document.addEventListener('click', event => {
+    if (event.target === activeDialog?.modal) activeDialog.dismiss.click();
+  });
+
+  document.addEventListener('keydown', event => {
+    if (!activeDialog) return;
+    const { modal, dismiss } = activeDialog;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      dismiss.click();
+    } else if (event.key === 'Tab') {
+      const controls = modal.querySelectorAll('button:enabled, input:enabled:not([type="hidden"]), textarea:enabled, select:enabled');
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (event.shiftKey && event.target === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && event.target === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+  });
+
   // Filter Elements
   const providerSearchInput = document.getElementById('provider-search');
   const specialtyFilterSelect = document.getElementById('specialty-filter');
@@ -175,21 +214,15 @@
     fields.client_email.value = clientEmailInput.value;
     document.getElementById('waitlist-provider').textContent = selectedProvider.name;
     document.getElementById('waitlist-date').textContent = formatDisplayDate(selectedDate);
-    waitlistModal.classList.add('active');
-    document.querySelector('main').inert = true;
-    fields.client_name.focus();
+    openDialog(waitlistModal, fields.client_name, waitlistDismiss);
   });
 
   function closeWaitlist() {
-    waitlistModal.classList.remove('active');
-    document.querySelector('main').inert = false;
+    hideDialog(waitlistModal);
     joinBtn.focus();
   }
 
   waitlistDismiss.addEventListener('click', closeWaitlist);
-  waitlistModal.addEventListener('keydown', event => {
-    if (event.key === 'Escape') waitlistDismiss.click();
-  });
 
   waitlistForm.addEventListener('submit', async event => {
     event.preventDefault();
@@ -242,8 +275,9 @@
         <button class="slot-btn ${slot.available ? 'available' : 'booked'}"
                 data-time="${escapeHtml(timeValue)}"
                 data-available="${slot.available}"
-                role="option"
-                aria-selected="false"
+                type="button"
+                aria-label="${escapeHtml(timeLabel)}${durationLabel}, ${slot.available ? 'Available' : 'Booked'}"
+                aria-pressed="false"
                 ${!slot.available ? 'disabled' : ''}
                 tabindex="${slot.available ? '0' : '-1'}">
           <span class="slot-time">${escapeHtml(timeLabel)}${durationLabel}</span>
@@ -254,16 +288,11 @@
 
     slotGrid.querySelectorAll('.slot-btn.available').forEach(btn => {
       btn.addEventListener('click', () => selectTimeSlot(btn));
-      btn.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          selectTimeSlot(btn);
-        }
-      });
     });
   }
 
   async function loadSlotsForDate(preferredTime = null) {
+    const restoreServiceFocus = document.activeElement === serviceSelect;
     const request = ++slotRequest;
     hideBookingForm();
     if (!selectedProviderId || !selectedDate) {
@@ -279,8 +308,13 @@
       renderSlots(data);
       if (preferredTime) {
         const match = Array.from(slotGrid.querySelectorAll('.available')).find(btn => btn.dataset.time === preferredTime);
-        if (match) selectTimeSlot(match);
-        else window.SlotSyncToast.warning('Please select another time for this service.');
+        if (match) {
+          selectTimeSlot(match);
+          if (restoreServiceFocus && document.activeElement === document.body) serviceSelect.focus();
+        } else {
+          if (restoreServiceFocus) slotGrid.querySelector('.available, #join-waitlist-btn')?.focus();
+          window.SlotSyncToast.warning('Please select another time for this service.');
+        }
       }
     } catch (err) {
       if (request !== slotRequest) return;
@@ -292,12 +326,12 @@
   function selectTimeSlot(button) {
     if (selectedSlotButton) {
       selectedSlotButton.classList.remove('is-selected');
-      selectedSlotButton.setAttribute('aria-selected', 'false');
+      selectedSlotButton.setAttribute('aria-pressed', 'false');
     }
     selectedSlotButton = button;
     selectedTimeSlot = button.dataset.time;
     button.classList.add('is-selected');
-    button.setAttribute('aria-selected', 'true');
+    button.setAttribute('aria-pressed', 'true');
     showBookingForm();
   }
 
@@ -326,7 +360,7 @@
     bookingForm.classList.add('hidden');
     if (selectedSlotButton) {
       selectedSlotButton.classList.remove('is-selected');
-      selectedSlotButton.setAttribute('aria-selected', 'false');
+      selectedSlotButton.setAttribute('aria-pressed', 'false');
       selectedSlotButton = null;
       selectedTimeSlot = null;
     }
@@ -344,22 +378,16 @@
     document.getElementById('receipt-date').textContent = formatDisplayDate(appointment.date);
     document.getElementById('receipt-time').textContent = formatTimeLabel(appointment.time_slot);
     document.getElementById('receipt-email').textContent = appointment.client_email;
-    receipt.classList.add('active');
-    document.querySelector('main').inert = true;
-    doneBtn.focus();
+    openDialog(receipt, document.getElementById('copy-booking-code-btn'), doneBtn);
   }
 
   function closeReceipt() {
-    receipt.classList.remove('active');
-    document.querySelector('main').inert = false;
+    hideDialog(receipt);
     (slotGrid.querySelector('.available') || datePicker).focus();
   }
 
   document.getElementById('print-receipt-btn').addEventListener('click', () => window.print());
   doneBtn.addEventListener('click', closeReceipt);
-  receipt.addEventListener('keydown', e => {
-    if (e.key === 'Escape') closeReceipt();
-  });
 
   document.getElementById('copy-booking-code-btn').addEventListener('click', async () => {
     try {
@@ -429,9 +457,7 @@
         document.getElementById('cancel-time').textContent =
           `${formatDisplayDate(booking.date)} · ${formatTimeLabel(booking.time_slot)}`;
         reasonInput.value = '';
-        cancelModal.classList.add('active');
-        document.querySelector('main').inert = true;
-        keepBtn.focus();
+        openDialog(cancelModal, reasonInput, keepBtn);
         keepBtn.onclick = () => closeCancelModal(button);
         confirmBtn.onclick = () => cancelAppointment(query);
       });
@@ -454,24 +480,18 @@
       `Currently scheduled for ${formatDisplayDate(booking.date)} at ${formatTimeLabel(booking.time_slot)}`;
     moveDate.min = getTodayDateString();
     moveDate.value = booking.date < moveDate.min ? moveDate.min : booking.date;
-    moveModal.classList.add('active');
-    document.querySelector('main').inert = true;
-    moveDate.focus();
+    openDialog(moveModal, moveDate, moveDismiss);
     loadRescheduleSlots();
   }
 
   function closeReschedule(target) {
     moveRequest++;
     activeMove = null;
-    moveModal.classList.remove('active');
-    document.querySelector('main').inert = false;
+    hideDialog(moveModal);
     target.focus();
   }
 
   moveDismiss.addEventListener('click', () => closeReschedule(activeMove.trigger));
-  moveModal.addEventListener('keydown', event => {
-    if (event.key === 'Escape') moveDismiss.click();
-  });
   moveDate.addEventListener('change', loadRescheduleSlots);
 
   async function loadRescheduleSlots() {
@@ -501,6 +521,7 @@
         button.className = 'slot-btn';
         button.value = slot.start;
         button.textContent = formatTimeLabel(slot.start);
+        button.setAttribute('aria-label', `${button.textContent}, available`);
         button.setAttribute('aria-pressed', 'false');
         button.addEventListener('click', () => {
           const previous = moveGrid.querySelector('.is-selected');
@@ -541,16 +562,12 @@
   });
 
   function closeCancelModal(focusTarget) {
-    cancelModal.classList.remove('active');
-    document.querySelector('main').inert = false;
+    hideDialog(cancelModal);
     delete cancelModal.dataset.appointmentId;
     keepBtn.onclick = confirmBtn.onclick = null;
     focusTarget.focus();
   }
 
-  cancelModal.addEventListener('keydown', event => {
-    if (event.key === 'Escape') keepBtn.click();
-  });
 
   async function cancelAppointment(query) {
     const id = cancelModal.dataset.appointmentId;
