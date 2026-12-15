@@ -1688,6 +1688,21 @@ body {
   border: 1px solid transparent;
 }
 
+.schedule-card.is-in-session {
+  border-left: 4px solid var(--primary);
+  background: color-mix(in srgb, var(--primary-light) 45%, var(--surface));
+}
+
+.schedule-card.is-in-session .schedule-queue {
+  border-color: var(--primary);
+  background: var(--primary-light);
+}
+
+.schedule-actions .queue-progress { background: #1d4ed8; }
+.schedule-actions .queue-progress[data-next-queue="In Session"] { background: #6741b5; }
+.schedule-actions .queue-progress[data-next-queue="Done"] { background: #0f766e; }
+.schedule-actions .queue-progress:hover:not(:disabled) { filter: brightness(.88); }
+
 .schedule-actions .btn-success { background: #15713c; border-color: var(--success); }
 .schedule-actions .btn-danger { background: #b91c1c; border-color: var(--danger); }
 .schedule-actions .btn-success:hover:not(:disabled) { background: #10552e; }

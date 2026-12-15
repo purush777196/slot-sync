@@ -179,6 +179,15 @@ router.patch('/:id/schedule', (req, res, next) => {
   }
 });
 
+// Accept dashboard labels and the stored queue values used by reception.
+const queueStates = new Map([
+  ['Expected', 'Expected'],
+  ['Checked In', 'Waiting'],
+  ['In Session', 'In-Session'],
+  ['Done', 'Completed']
+]);
+const storedQueueStates = new Set(queueStates.values());
+
 router.get('/appointments', (req, res, next) => {
   try {
     const providerId = parsePositiveInt(req.query.providerId, 'providerId');
@@ -189,7 +198,7 @@ router.get('/appointments', (req, res, next) => {
     if (!['', 'all', 'Confirmed', 'Completed', 'Cancelled'].includes(status)) {
       throw new AppError('Invalid appointment status', 400);
     }
-    if (!['all', 'Expected', 'Waiting', 'In-Session', 'Completed'].includes(queueStatus)) {
+    if (queueStatus !== 'all' && !storedQueueStates.has(queueStatus)) {
       throw new AppError('Invalid queue status', 400);
     }
     if (typeof search !== 'string') throw new AppError('Search must be a string', 400);
@@ -231,6 +240,37 @@ router.get('/appointments', (req, res, next) => {
        ORDER BY a.date ASC, a.time_slot ASC, a.id ASC`
     ).all(...params);
     res.json({ provider, count: appointments.length, appointments });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const updateQueueStatus = db.transaction((id, state) => {
+  const appointment = db.prepare('SELECT status FROM appointments WHERE id = ?').get(id);
+  if (!appointment) throw new AppError('Appointment not found', 404);
+  if (appointment.status === 'Cancelled') {
+    throw new AppError('Cannot update queue status of a cancelled appointment', 400);
+  }
+
+  const status = state === 'Completed' && appointment.status === 'Confirmed'
+    ? 'Completed' : appointment.status;
+  db.prepare('UPDATE appointments SET queue_status = ?, status = ? WHERE id = ?')
+    .run(state, status, id);
+  return db.prepare(
+    `SELECT a.*, s.name AS service_name, s.duration_minutes, s.price
+     FROM appointments a LEFT JOIN services s ON s.id = a.service_id
+     WHERE a.id = ?`
+  ).get(id);
+});
+
+router.patch('/appointments/:id/queue-status', (req, res, next) => {
+  try {
+    const id = parsePositiveInt(req.params.id, 'appointment id');
+    const requested = req.body?.queue_status;
+    const state = queueStates.get(requested) ?? requested;
+    if (!storedQueueStates.has(state)) throw new AppError('Invalid queue_status value', 400);
+    const appointment = updateQueueStatus.immediate(id, state);
+    res.json({ message: `Queue status updated to ${requested}`, appointment });
   } catch (err) {
     next(err);
   }
