@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../database');
-const { isValidDate } = require('../utils/validators');
+const { isValidDate, parsePositiveInt } = require('../utils/validators');
 const { AppError } = require('../middleware/errorHandler');
 
 // Reception & Queue Desk Routes - Team Member: Reception Team
@@ -48,6 +48,62 @@ router.get('/schedule', (req, res, next) => {
       appointments,
       total: appointments.length,
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const VALID_QUEUE_STATUSES = ['Expected', 'Waiting', 'In-Session', 'Completed'];
+const QUEUE_TRANSITIONS = {
+  Expected: ['Waiting'],
+  Waiting: ['In-Session'],
+  'In-Session': ['Completed'],
+  Completed: [],
+};
+
+// PATCH /api/appointments/:id/queue - Transition appointment queue status
+router.patch('/appointments/:id/queue', (req, res, next) => {
+  try {
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      throw new AppError('Valid appointment ID is required.', 400);
+    }
+
+    const { queueStatus } = req.body || {};
+    if (!queueStatus || !VALID_QUEUE_STATUSES.includes(queueStatus)) {
+      throw new AppError(
+        `Invalid queueStatus. Must be one of: ${VALID_QUEUE_STATUSES.join(', ')}.`,
+        400
+      );
+    }
+
+    const existing = db.prepare('SELECT * FROM appointments WHERE id = ?').get(id);
+    if (!existing) {
+      throw new AppError('Appointment not found.', 404);
+    }
+
+    if (existing.queue_status === queueStatus) {
+      throw new AppError(`Appointment is already in '${queueStatus}' status.`, 409);
+    }
+
+    const allowedNext = QUEUE_TRANSITIONS[existing.queue_status] || [];
+    if (!allowedNext.includes(queueStatus)) {
+      throw new AppError(
+        `Invalid queue transition from '${existing.queue_status}' to '${queueStatus}'.`,
+        400
+      );
+    }
+
+    const result = db.prepare(
+      'UPDATE appointments SET queue_status = ? WHERE id = ? AND queue_status = ?'
+    ).run(queueStatus, id, existing.queue_status);
+
+    if (result.changes === 0) {
+      throw new AppError('Concurrent update conflict. Please retry.', 409);
+    }
+
+    const updated = db.prepare('SELECT * FROM appointments WHERE id = ?').get(id);
+    res.json({ appointment: updated });
   } catch (err) {
     next(err);
   }
