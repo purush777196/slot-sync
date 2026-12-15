@@ -63,38 +63,33 @@
     <div class="provider-settings">
       <section class="panel" aria-labelledby="hoursTitle">
         <div class="panel-header">
-          <h2 class="panel-title" id="hoursTitle">Working Hours & Buffer</h2>
+          <h2 class="panel-title" id="hoursTitle">Working Hours & Buffer Settings</h2>
         </div>
         <div class="panel-body">
-          <form id="hoursForm">
-            <div class="hours-editor">
-              <div class="form-group">
-                <label for="startHour" class="form-label">Start Hour</label>
-                <select id="startHour" class="form-select" required>
-                  <option value="">Select</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label for="endHour" class="form-label">End Hour</label>
-                <select id="endHour" class="form-select" required>
-                  <option value="">Select</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label for="slotDuration" class="form-label">Slot Duration (min)</label>
-                <select id="slotDuration" class="form-select" required>
-                  <option value="">Select</option>
-                  <option value="15">15 minutes</option>
-                  <option value="20">20 minutes</option>
-                  <option value="30">30 minutes</option>
-                  <option value="45">45 minutes</option>
-                  <option value="60">60 minutes</option>
-                </select>
-              </div>
+          <form id="provider-schedule-settings-form">
+            <div>
+              <label class="form-label" for="schedule-start-hour">Start Time</label>
+              <input class="form-input" type="time" id="schedule-start-hour" required>
             </div>
-            <div class="flex gap-2 justify-end">
-              <button type="submit" class="btn btn-primary">Save Schedule</button>
+            <div>
+              <label class="form-label" for="schedule-end-hour">End Time</label>
+              <input class="form-input" type="time" id="schedule-end-hour" required>
             </div>
+            <div>
+              <label class="form-label" for="schedule-slot-duration">Default Slot Duration (min)</label>
+              <input class="form-input" type="number" id="schedule-slot-duration" min="10" max="240" list="slot-lengths" required>
+              <datalist id="slot-lengths">
+                <option value="15"><option value="20"><option value="30"><option value="45"><option value="60">
+              </datalist>
+            </div>
+            <div>
+              <label class="form-label" for="schedule-buffer-minutes">Buffer Between Slots (min)</label>
+              <input class="form-input" type="number" id="schedule-buffer-minutes" min="0" max="120" list="buffer-lengths" required>
+              <datalist id="buffer-lengths">
+                <option value="0"><option value="5"><option value="10"><option value="15"><option value="30">
+              </datalist>
+            </div>
+            <button type="submit" class="btn btn-primary" id="save-schedule-settings-btn" disabled>Save Schedule Settings</button>
           </form>
         </div>
       </section>
