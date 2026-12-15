@@ -54,7 +54,7 @@
     </section>
     <div id="provider-kpi-state" aria-live="polite"></div>
 
-    <section class="panel" aria-labelledby="agendaTitle">
+    <section class="panel" id="provider-roster" aria-labelledby="agendaTitle">
       <div class="panel-header provider-schedule-header">
         <h2 class="panel-title" id="agendaTitle">Appointments</h2>
         <div class="provider-days">
@@ -62,8 +62,13 @@
           <button class="btn btn-secondary btn-sm" id="todayAgendaDay">Today</button>
           <button class="btn btn-secondary btn-sm" id="nextAgendaDay" aria-label="Next day">Next</button>
         </div>
+        <div class="roster-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="export-provider-csv-btn" disabled>Export CSV</button>
+          <button type="button" class="btn btn-primary btn-sm" id="print-provider-roster-btn" disabled>Print Roster</button>
+        </div>
       </div>
       <div class="panel-body">
+        <h1 id="roster-print-title"></h1>
         <div class="provider-toolbar">
           <div>
             <label class="form-label" for="provider-select">Provider</label>

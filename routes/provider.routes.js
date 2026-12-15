@@ -188,57 +188,86 @@ const queueStates = new Map([
 ]);
 const storedQueueStates = new Set(queueStates.values());
 
+function getRoster(providerId, { date = '', status = '', queueStatus = 'all', search = '' }) {
+  if (date !== '' && !isValidDate(date)) {
+    throw new AppError('Invalid date (YYYY-MM-DD)', 400);
+  }
+  if (!['', 'all', 'Confirmed', 'Completed', 'Cancelled'].includes(status)) {
+    throw new AppError('Invalid appointment status', 400);
+  }
+  if (queueStatus !== 'all' && !storedQueueStates.has(queueStatus)) {
+    throw new AppError('Invalid queue status', 400);
+  }
+  if (typeof search !== 'string') throw new AppError('Search must be a string', 400);
+
+  const provider = db.prepare(
+    `SELECT id, name, specialty, start_hour, end_hour, slot_duration, buffer_minutes
+     FROM providers WHERE id = ?`
+  ).get(providerId);
+  if (!provider) throw new AppError('Provider not found', 404);
+
+  const filters = ['a.provider_id = ?'];
+  const params = [providerId];
+  if (date) {
+    filters.push('a.date = ?');
+    params.push(date);
+  }
+  if (status && status !== 'all') {
+    filters.push('a.status = ?');
+    params.push(status);
+  }
+  if (queueStatus !== 'all') {
+    filters.push('a.queue_status = ?');
+    params.push(queueStatus);
+  }
+  if (search.trim()) {
+    // Treat LIKE wildcards as literal characters in names and email addresses.
+    const term = search.trim().replace(/[!%_]/g, '!$&');
+    filters.push(`(a.client_name LIKE '%' || ? || '%' ESCAPE '!' COLLATE NOCASE
+                OR a.client_email LIKE '%' || ? || '%' ESCAPE '!' COLLATE NOCASE
+                OR a.booking_code LIKE '%' || ? || '%' ESCAPE '!' COLLATE NOCASE)`);
+    params.push(term, term, term);
+  }
+
+  const appointments = db.prepare(
+    `SELECT a.*, s.name AS service_name, s.duration_minutes, s.price
+     FROM appointments a
+     LEFT JOIN services s ON s.id = a.service_id
+     WHERE ${filters.join(' AND ')}
+     ORDER BY a.date ASC, a.time_slot ASC, a.id ASC`
+  ).all(...params);
+  return { provider, appointments };
+}
+
+function csvField(value) {
+  const text = String(value ?? '');
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+router.get('/:id/export', (req, res, next) => {
+  try {
+    const providerId = parsePositiveInt(req.params.id, 'provider id');
+    const { date, status } = req.query;
+    const { provider, appointments } = getRoster(providerId, { date, status });
+    const header = 'Booking Code,Date,Time Slot,Client Name,Client Email,Service,Duration (mins),Price,Status,Queue Status,Notes';
+    const rows = appointments.map(a => [
+      a.booking_code, a.date, a.time_slot, a.client_name, a.client_email, a.service_name,
+      a.duration_minutes, a.price, a.status, a.queue_status, a.notes
+    ].map(csvField).join(','));
+
+    res.attachment(`slotsync-provider-${provider.id}-${date || 'all'}.csv`);
+    res.set('Content-Type', 'text/csv; charset=utf-8');
+    res.set('Cache-Control', 'no-store');
+    res.send([header, ...rows].join('\r\n') + '\r\n');
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/appointments', (req, res, next) => {
   try {
     const providerId = parsePositiveInt(req.query.providerId, 'providerId');
-    const { date = '', status = '', queueStatus = 'all', search = '' } = req.query;
-    if (date !== '' && !isValidDate(date)) {
-      throw new AppError('Invalid date (YYYY-MM-DD)', 400);
-    }
-    if (!['', 'all', 'Confirmed', 'Completed', 'Cancelled'].includes(status)) {
-      throw new AppError('Invalid appointment status', 400);
-    }
-    if (queueStatus !== 'all' && !storedQueueStates.has(queueStatus)) {
-      throw new AppError('Invalid queue status', 400);
-    }
-    if (typeof search !== 'string') throw new AppError('Search must be a string', 400);
-
-    const provider = db.prepare(
-      `SELECT id, name, specialty, start_hour, end_hour, slot_duration, buffer_minutes
-       FROM providers WHERE id = ?`
-    ).get(providerId);
-    if (!provider) throw new AppError('Provider not found', 404);
-
-    const filters = ['a.provider_id = ?'];
-    const params = [providerId];
-    if (date) {
-      filters.push('a.date = ?');
-      params.push(date);
-    }
-    if (status && status !== 'all') {
-      filters.push('a.status = ?');
-      params.push(status);
-    }
-    if (queueStatus !== 'all') {
-      filters.push('a.queue_status = ?');
-      params.push(queueStatus);
-    }
-    if (search.trim()) {
-      // Treat LIKE wildcards as literal characters in names and email addresses.
-      const term = search.trim().replace(/[!%_]/g, '!$&');
-      filters.push(`(a.client_name LIKE '%' || ? || '%' ESCAPE '!' COLLATE NOCASE
-                  OR a.client_email LIKE '%' || ? || '%' ESCAPE '!' COLLATE NOCASE
-                  OR a.booking_code LIKE '%' || ? || '%' ESCAPE '!' COLLATE NOCASE)`);
-      params.push(term, term, term);
-    }
-
-    const appointments = db.prepare(
-      `SELECT a.*, s.name AS service_name, s.duration_minutes, s.price
-       FROM appointments a
-       LEFT JOIN services s ON s.id = a.service_id
-       WHERE ${filters.join(' AND ')}
-       ORDER BY a.date ASC, a.time_slot ASC, a.id ASC`
-    ).all(...params);
+    const { provider, appointments } = getRoster(providerId, req.query);
     res.json({ provider, count: appointments.length, appointments });
   } catch (err) {
     next(err);
