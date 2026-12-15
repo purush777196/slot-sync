@@ -677,6 +677,39 @@ body {
 }
 
 /* Modal */
+#booking-summary,
+#booking-receipt-modal .receipt-code {
+  padding: 1rem;
+  background: var(--primary-light);
+  border-radius: var(--radius);
+  font-weight: 600;
+}
+
+#booking-receipt-modal .receipt-code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  margin: .5rem 0 1.5rem;
+}
+
+#booking-code {
+  font: bold clamp(1.5rem, 6vw, 2rem) ui-monospace, monospace;
+  letter-spacing: .06em;
+}
+
+#booking-receipt-modal dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .75rem 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+#booking-receipt-modal dt {
+  color: var(--text-muted);
+}
+
 .modal-overlay {
   position: fixed;
   inset: 0;

@@ -22,11 +22,11 @@
   const bookingAlert = document.getElementById('bookingAlert');
   const alertTitle = document.getElementById('alertTitle');
   const alertMessage = document.getElementById('alertMessage');
-  const confirmModal = document.getElementById('confirmModal');
-  const confirmModalBody = document.getElementById('confirmModalBody');
-  const closeConfirmModal = document.getElementById('closeConfirmModal');
-  const cancelConfirmModal = document.getElementById('cancelConfirmModal');
-  const confirmBookingBtn = document.getElementById('confirmBookingBtn');
+  const submitBtn = document.getElementById('confirm-booking-btn');
+  const receipt = document.getElementById('booking-receipt-modal');
+  const bookingCode = document.getElementById('booking-code');
+  const doneBtn = document.getElementById('receipt-done');
+  let slotRequest = 0;
   const cancelBooking = document.getElementById('cancelBooking');
   const lookupEmail = document.getElementById('lookupEmail');
   const lookupBookings = document.getElementById('lookupBookings');
@@ -84,15 +84,6 @@
     }
   }
 
-  async function bookAppointment(appointmentData) {
-    try {
-      const response = await window.SlotSyncAPI.post('/api/appointments', appointmentData);
-      return response.appointment;
-    } catch (err) {
-      throw new Error(err.message || 'Failed to book appointment');
-    }
-  }
-
   async function fetchClientBookings(email) {
     try {
       const response = await window.SlotSyncAPI.get(`/api/appointments/client/${encodeURIComponent(email)}`);
@@ -126,8 +117,6 @@
       }
       return;
     }
-
-    window.SlotSyncUI.clearState('#providerSelector');
 
     providerSelector.innerHTML = providers.map(provider => `
       <div class="provider-card" data-provider-id="${provider.id}" tabindex="0" role="button" aria-pressed="false">
@@ -179,7 +168,6 @@
       card.setAttribute('aria-pressed', isActive);
     });
     loadSlotsForDate();
-    updateServiceOptions();
   }
 
   function updateServiceOptions() {
@@ -190,7 +178,7 @@
 
   function renderSlots(slotsData) {
     if (!selectedProviderId || !selectedDate) {
-      slotGrid.innerHTML = '';
+      slotGrid.replaceChildren(emptySlots);
       emptySlots.style.display = 'block';
       emptySlots.querySelector('.empty-state-title').textContent = 'Select a provider and date';
       emptySlots.querySelector('p:last-child').textContent = 'Choose a provider and date to see available time slots';
@@ -200,7 +188,7 @@
 
     // Handle blocked provider
     if (slotsData?.isBlocked) {
-      slotGrid.innerHTML = '';
+      slotGrid.replaceChildren(emptySlots);
       emptySlots.style.display = 'block';
       emptySlots.querySelector('.empty-state-title').textContent = 'Provider Unavailable';
       emptySlots.querySelector('p:last-child').textContent = slotsData.blockReason || 'This provider is not available on the selected date';
@@ -215,18 +203,10 @@
     slotCount.textContent = `${availableCount} of ${totalCount} slots available`;
 
     if (slots.length === 0) {
-      slotGrid.innerHTML = '';
+      slotGrid.replaceChildren(emptySlots);
       emptySlots.style.display = 'block';
       emptySlots.querySelector('.empty-state-title').textContent = 'No slots available';
       emptySlots.querySelector('p:last-child').textContent = 'This provider has no working hours configured';
-      return;
-    }
-
-    if (availableCount === 0) {
-      slotGrid.innerHTML = '';
-      emptySlots.style.display = 'block';
-      emptySlots.querySelector('.empty-state-title').textContent = 'No open slots available';
-      emptySlots.querySelector('p:last-child').textContent = 'All slots are booked for this date. Try a different date or join the waitlist.';
       return;
     }
 
@@ -260,15 +240,27 @@
     });
   }
 
-  async function loadSlotsForDate() {
-    if (!selectedProviderId || !selectedDate) return;
+  async function loadSlotsForDate(preferredTime = null) {
+    const request = ++slotRequest;
+    hideBookingForm();
+    if (!selectedProviderId || !selectedDate) {
+      renderSlots(null);
+      return;
+    }
 
     const serviceId = serviceSelect.value ? parseInt(serviceSelect.value, 10) : null;
     window.SlotSyncUI.showLoading('#slotGrid');
     try {
       const data = await fetchProviderSlots(selectedProviderId, selectedDate, serviceId);
+      if (request !== slotRequest) return;
       renderSlots(data);
+      if (preferredTime) {
+        const match = Array.from(slotGrid.querySelectorAll('.available')).find(btn => btn.dataset.time === preferredTime);
+        if (match) selectTimeSlot(match);
+        else window.SlotSyncToast.warning('Please select another time for this service.');
+      }
     } catch (err) {
+      if (request !== slotRequest) return;
       window.SlotSyncUI.showError('#slotGrid', err.message, () => loadSlotsForDate());
       window.SlotSyncToast.error('Failed to load slots: ' + err.message);
     }
@@ -289,9 +281,9 @@
   function showBookingForm() {
     selectSlotPrompt.style.display = 'none';
     bookingForm.classList.remove('hidden');
-    document.getElementById('bookingProviderId').value = selectedProviderId;
-    document.getElementById('bookingDate').value = selectedDate;
-    document.getElementById('bookingTimeSlot').value = selectedTimeSlot;
+    const provider = window.__cachedProviders.find(p => p.id === selectedProviderId);
+    document.getElementById('booking-summary').textContent =
+      [provider?.name, formatDisplayDate(selectedDate), formatTimeLabel(selectedTimeSlot)].join(' · ');
   }
 
   function hideBookingForm() {
@@ -315,29 +307,37 @@
     }, 5000);
   }
 
-  function showConfirmModal() {
-    const provider = (window.__cachedProviders || []).find(p => p.id === selectedProviderId);
-    const service = (window.__cachedServices || []).find(s => s.id === parseInt(serviceSelect.value, 10));
-    const timeSlotData = (window.__cachedSlots || []).find(s => s.time === selectedTimeSlot);
-
-    confirmModalBody.innerHTML = `
-      <dl style="display: grid; grid-template-columns: auto 1fr; gap: 0.5rem 1rem; font-size: 0.875rem;">
-        <dt style="color: var(--text-muted);">Provider:</dt><dd style="font-weight: 500;">${escapeHtml(provider?.name || 'Unknown')}</dd>
-        <dt style="color: var(--text-muted);">Specialty:</dt><dd>${escapeHtml(provider?.specialty || '')}</dd>
-        <dt style="color: var(--text-muted);">Date:</dt><dd>${formatDisplayDate(selectedDate)}</dd>
-        <dt style="color: var(--text-muted);">Time:</dt><dd>${escapeHtml(timeSlotData?.label || formatTimeLabel(selectedTimeSlot))}</dd>
-        <dt style="color: var(--text-muted);">Service:</dt><dd>${escapeHtml(service?.name || 'Not selected')}</dd>
-        <dt style="color: var(--text-muted);">Price:</dt><dd>${service ? '$' + service.price : 'N/A'}</dd>
-        <dt style="color: var(--text-muted);">Name:</dt><dd>${escapeHtml(clientNameInput.value)}</dd>
-        <dt style="color: var(--text-muted);">Email:</dt><dd>${escapeHtml(clientEmailInput.value)}</dd>
-      </dl>
-    `;
-    confirmModal.classList.add('active');
+  function showReceipt(appointment) {
+    bookingCode.textContent = appointment.booking_code;
+    document.getElementById('receipt-provider').textContent = appointment.provider_name;
+    document.getElementById('receipt-service').textContent = appointment.service_name;
+    document.getElementById('receipt-date').textContent = formatDisplayDate(appointment.date);
+    document.getElementById('receipt-time').textContent = formatTimeLabel(appointment.time_slot);
+    document.getElementById('receipt-email').textContent = appointment.client_email;
+    receipt.classList.add('active');
+    document.querySelector('main').inert = true;
+    doneBtn.focus();
   }
 
-  function hideConfirmModal() {
-    confirmModal.classList.remove('active');
+  function closeReceipt() {
+    receipt.classList.remove('active');
+    document.querySelector('main').inert = false;
+    (slotGrid.querySelector('.available') || datePicker).focus();
   }
+
+  doneBtn.addEventListener('click', closeReceipt);
+  receipt.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeReceipt();
+  });
+
+  document.getElementById('copy-booking-code-btn').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(bookingCode.textContent);
+      window.SlotSyncToast.success('Booking code copied!');
+    } catch {
+      window.SlotSyncToast.error('Could not copy the code. Please copy it manually.');
+    }
+  });
 
   function formatDisplayDate(dateStr) {
     const date = new Date(dateStr + 'T00:00:00');
@@ -434,68 +434,47 @@
   datePicker.addEventListener('change', () => {
     selectedDate = datePicker.value;
     loadSlotsForDate();
-    hideBookingForm();
   });
 
-  // Service select change - reload slots with new service duration
-  if (serviceSelect) {
-    serviceSelect.addEventListener('change', () => {
-      loadSlotsForDate();
-      hideBookingForm();
-    });
-  }
+  serviceSelect.addEventListener('change', () => loadSlotsForDate(selectedTimeSlot));
+  serviceSelect.addEventListener('invalid', () => window.SlotSyncToast.warning('Please select a service.'));
 
   bookingForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!serviceSelect.value) {
-      showAlert('warning', 'Missing Service', 'Please select a service');
-      serviceSelect.focus();
+    if (submitBtn.disabled) return;
+    if (!selectedProviderId || !serviceSelect.value || !selectedDate || !selectedTimeSlot ||
+        !slotGrid.contains(selectedSlotButton) || selectedSlotButton.disabled ||
+        selectedSlotButton.dataset.available !== 'true') {
+      window.SlotSyncToast.warning('Select a provider, service, date and available time slot.');
       return;
     }
 
-    const appointmentData = {
+    const payload = {
       provider_id: selectedProviderId,
       service_id: parseInt(serviceSelect.value, 10),
       date: selectedDate,
       time_slot: selectedTimeSlot,
       client_name: clientNameInput.value.trim(),
       client_email: clientEmailInput.value.trim(),
-      client_phone: document.getElementById('clientPhone')?.value?.trim() || null,
       notes: document.getElementById('bookingNotes')?.value?.trim() || null
     };
 
-    window.SlotSyncUI.setButtonLoading(confirmBookingBtn, true);
-
+    window.SlotSyncUI.setButtonLoading(submitBtn, true, 'Booking...');
     try {
-      await bookAppointment(appointmentData);
-      window.SlotSyncToast.success('Booking confirmed!');
-      showAlert('success', 'Booking Confirmed!', `Your appointment has been booked for ${formatDisplayDate(selectedDate)} at ${formatTimeLabel(selectedTimeSlot)}`);
-      hideConfirmModal();
-      hideBookingForm();
-      clientNameInput.value = '';
-      clientEmailInput.value = '';
-      const clientPhoneInput = document.getElementById('clientPhone');
-      if (clientPhoneInput) clientPhoneInput.value = '';
-      const bookingNotesInput = document.getElementById('bookingNotes');
-      if (bookingNotesInput) bookingNotesInput.value = '';
-      serviceSelect.value = '';
-      await loadSlotsForDate(); // Refresh slots
+      const { appointment } = await window.SlotSyncAPI.post('/api/appointments', payload);
+      window.SlotSyncToast.success('Appointment confirmed!');
+      showReceipt(appointment);
+      bookingForm.reset();
+      await loadSlotsForDate();
     } catch (err) {
-      window.SlotSyncToast.error('Booking failed: ' + err.message);
-      showAlert('error', 'Booking Failed', err.message);
+      window.SlotSyncToast.error(err.message);
+      if (err.status === 409) await loadSlotsForDate();
     } finally {
-      window.SlotSyncUI.setButtonLoading(confirmBookingBtn, false);
+      window.SlotSyncUI.setButtonLoading(submitBtn, false);
     }
   });
 
   cancelBooking.addEventListener('click', hideBookingForm);
-
-  closeConfirmModal.addEventListener('click', hideConfirmModal);
-  cancelConfirmModal.addEventListener('click', hideConfirmModal);
-
-  confirmBookingBtn.addEventListener('click', () => {
-    bookingForm.dispatchEvent(new Event('submit'));
-  });
 
   // My Bookings Lookup
   lookupBookings.addEventListener('click', async () => {

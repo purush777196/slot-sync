@@ -8,8 +8,6 @@
 </head>
 <body>
   <script src="js/nav.js"></script>
-  <script src="js/toast.js"></script>
-  <script src="js/ui-states.js"></script>
 
   <main class="main-container">
     <header class="page-header">
@@ -83,36 +81,34 @@
       </div>
       <div class="panel-body">
         <form id="bookingForm" class="hidden">
-          <input type="hidden" id="bookingProviderId">
-          <input type="hidden" id="bookingDate">
-          <input type="hidden" id="bookingTimeSlot">
+          <p id="booking-summary" class="form-group"></p>
 
           <div class="form-row">
             <div class="form-group">
               <label for="clientName" class="form-label">Full Name *</label>
-              <input type="text" id="clientName" class="form-input" placeholder="Enter your name" required>
+              <input type="text" id="clientName" name="client_name" class="form-input" placeholder="Enter your name" required>
             </div>
             <div class="form-group">
               <label for="clientEmail" class="form-label">Email *</label>
-              <input type="email" id="clientEmail" class="form-input" placeholder="Enter your email" required>
+              <input type="email" id="clientEmail" name="client_email" class="form-input" placeholder="Enter your email" required>
             </div>
           </div>
 
           <div class="form-group">
             <label for="serviceSelect" class="form-label">Service *</label>
-            <select id="serviceSelect" class="form-select" required>
+            <select id="serviceSelect" name="service_id" class="form-select" required>
               <option value="">Select a service</option>
             </select>
           </div>
 
           <div class="form-group">
             <label for="bookingNotes" class="form-label">Notes (optional)</label>
-            <textarea id="bookingNotes" class="form-textarea" rows="3" placeholder="Any special requests or notes for the provider"></textarea>
+            <textarea id="bookingNotes" name="notes" class="form-textarea" rows="3" placeholder="Any special requests or notes for the provider"></textarea>
           </div>
 
           <div class="flex gap-2 justify-end">
             <button type="button" class="btn btn-secondary" id="cancelBooking">Cancel</button>
-            <button type="submit" class="btn btn-primary">Confirm Booking</button>
+            <button type="submit" id="confirm-booking-btn" class="btn btn-primary">Confirm Booking</button>
           </div>
         </form>
 
@@ -164,17 +160,27 @@
     </section>
   </main>
 
-  <div class="modal-overlay" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+  <div class="modal-overlay" id="booking-receipt-modal" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
     <div class="modal">
       <div class="modal-header">
-        <h3 class="modal-title" id="confirmModalTitle">Confirm Booking</h3>
-        <button class="modal-close" id="closeConfirmModal" aria-label="Close modal">&times;</button>
+        <h2 class="modal-title" id="receipt-title">Appointment confirmed</h2>
       </div>
-      <div class="modal-body" id="confirmModalBody">
+      <div class="modal-body">
+        <p>Booking code</p>
+        <div class="receipt-code">
+          <code id="booking-code"></code>
+          <button type="button" class="btn btn-secondary" id="copy-booking-code-btn">Copy Code</button>
+        </div>
+        <dl>
+          <dt>Provider</dt><dd id="receipt-provider"></dd>
+          <dt>Service</dt><dd id="receipt-service"></dd>
+          <dt>Date</dt><dd id="receipt-date"></dd>
+          <dt>Time</dt><dd id="receipt-time"></dd>
+          <dt>Email</dt><dd id="receipt-email"></dd>
+        </dl>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" id="cancelConfirmModal">Cancel</button>
-        <button type="button" class="btn btn-primary" id="confirmBookingBtn">Confirm</button>
+        <button type="button" class="btn btn-primary" id="receipt-done">Done</button>
       </div>
     </div>
   </div>

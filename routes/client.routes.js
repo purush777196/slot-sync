@@ -1,9 +1,32 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../database');
-const { isValidDate, requireFields, parsePositiveInt } = require('../utils/validators');
+const { isValidDate, isPastDate, requireFields, parsePositiveInt, isValidTime, isValidEmail } = require('../utils/validators');
 const { AppError } = require('../middleware/errorHandler');
 const { generateSlots, slotsOverlap, timeToMinutes, minutesToTime } = require('../utils/slotEngine');
+
+/**
+ * Generates a unique booking code in format SS-XXXX (4 uppercase alphanumeric chars).
+ * Loops until a non-colliding code is found.
+ * @param {Database} db - SQLite database instance
+ * @returns {string} Unique booking code (e.g., "SS-4829")
+ */
+function generateBookingCode(db) {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // Excludes confusing chars: I, O, 0, 1
+  const checkStmt = db.prepare('SELECT 1 FROM appointments WHERE booking_code = ?');
+  const insertStmt = db.prepare('SELECT 1 FROM appointments WHERE booking_code = ?');
+
+  while (true) {
+    let code = 'SS-';
+    for (let i = 0; i < 4; i++) {
+      code += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    const exists = checkStmt.get(code);
+    if (!exists) {
+      return code;
+    }
+  }
+}
 
 // Client Portal Routes - Team Member: Client Team
 // Mounted at: /api
@@ -230,52 +253,118 @@ router.post('/appointments', (req, res, next) => {
 
     requireFields(req.body, ['provider_id', 'service_id', 'date', 'time_slot', 'client_name', 'client_email']);
 
+    // Validate provider_id and service_id as positive integers
+    let providerIdInt, serviceIdInt;
+    try {
+      providerIdInt = parsePositiveInt(provider_id, 'provider_id');
+      serviceIdInt = parsePositiveInt(service_id, 'service_id');
+    } catch {
+      throw new AppError('Invalid provider_id or service_id', 400);
+    }
+
+    // Validate date format and reject past dates
     if (!isValidDate(date)) {
       throw new AppError('Invalid date format (YYYY-MM-DD)', 400);
     }
+    if (isPastDate(date)) {
+      throw new AppError('Cannot book appointments for past dates', 400);
+    }
 
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time_slot)) {
+    // Validate time_slot format
+    if (!isValidTime(time_slot)) {
       throw new AppError('Invalid time format (HH:MM)', 400);
     }
 
+    // Validate email format
     if (!isValidEmail(client_email)) {
       throw new AppError('Invalid email format', 400);
     }
 
-    // Check provider exists and is active
-    const provider = db.prepare('SELECT id FROM providers WHERE id = ? AND active = 1').get(provider_id);
+    // Verify provider exists and is active
+    const provider = db.prepare('SELECT id, start_hour, end_hour, slot_duration, buffer_minutes FROM providers WHERE id = ? AND active = 1').get(providerIdInt);
     if (!provider) {
       throw new AppError('Provider not found', 404);
     }
 
-    // Check service exists
-    const service = db.prepare('SELECT id FROM services WHERE id = ?').get(service_id);
+    // Verify service exists
+    const service = db.prepare('SELECT id, duration_minutes FROM services WHERE id = ?').get(serviceIdInt);
     if (!service) {
       throw new AppError('Service not found', 404);
     }
 
-    // Check for blocked slot
-    const blocked = db.prepare('SELECT 1 FROM blocked_slots WHERE provider_id = ? AND date = ? AND time_slot = ?').get(provider_id, date, time_slot);
+    // Check if provider is blocked on this date
+    const blocked = db.prepare('SELECT reason FROM blocked_slots WHERE provider_id = ? AND date = ?').get(providerIdInt, date);
     if (blocked) {
-      throw new AppError('This time slot is not available', 409);
+      throw new AppError('Provider is unavailable on this date', 409);
     }
 
-    // Insert appointment - will fail with UNIQUE constraint if double-booked
-    const stmt = db.prepare(
-      `INSERT INTO appointments (provider_id, service_id, date, time_slot, client_name, client_email, client_phone, notes, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Scheduled')`
-    );
+    // Get service duration for overlap checking
+    const serviceDuration = service.duration_minutes;
 
-    const result = stmt.run(provider_id, service_id, date, time_slot, client_name, client_email, client_phone || null, notes || null);
+    // Generate unique booking code
+    const bookingCode = generateBookingCode(db);
+
+    // Use a transaction for atomicity: check overlap + insert appointment + insert notification
+    const createAppointment = db.transaction(() => {
+      // Fetch active appointments for this provider on this date with their durations
+      const activeAppointments = db.prepare(
+        `SELECT a.time_slot, COALESCE(s.duration_minutes, p.slot_duration) as duration
+         FROM appointments a
+         JOIN providers p ON a.provider_id = p.id
+         LEFT JOIN services s ON a.service_id = s.id
+         WHERE a.provider_id = ? AND a.date = ? AND a.status != ?`
+      ).all(providerIdInt, date, 'Cancelled');
+
+      // Convert appointments to intervals for overlap checking
+      const newStart = time_slot;
+      const newEnd = minutesToTime(timeToMinutes(newStart) + serviceDuration);
+
+      const bookedIntervals = activeAppointments.map(appt => {
+        const start = appt.time_slot;
+        const end = minutesToTime(timeToMinutes(start) + appt.duration);
+        return { start, end };
+      });
+
+      // Check for overlap with existing appointments
+      const hasOverlap = bookedIntervals.some(booked =>
+        slotsOverlap(newStart, newEnd, booked.start, booked.end)
+      );
+      if (hasOverlap) {
+        throw new AppError('This time slot is already booked', 409);
+      }
+
+      // Insert appointment with generated booking_code
+      const stmt = db.prepare(
+        `INSERT INTO appointments (booking_code, provider_id, service_id, date, time_slot, client_name, client_email, notes, status, queue_status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Confirmed', 'Expected')`
+      );
+
+      const result = stmt.run(bookingCode, providerIdInt, serviceIdInt, date, time_slot, client_name, client_email, notes || null);
+
+      // Insert confirmation notification
+      const notifStmt = db.prepare(
+        `INSERT INTO notifications (appointment_id, recipient, type, message, status)
+         VALUES (?, ?, 'Confirmation', ?, 'Sent')`
+      );
+      const message = `Your appointment with Dr. ${db.prepare('SELECT name FROM providers WHERE id = ?').get(providerIdInt).name} on ${date} at ${time_slot} has been confirmed. Booking code: ${bookingCode}`;
+      notifStmt.run(result.lastInsertRowid, client_email, message);
+
+      return result.lastInsertRowid;
+    });
+
+    const appointmentId = createAppointment();
 
     // Fetch the created appointment with provider/service details
     const appointment = db.prepare(
-      `SELECT a.*, p.name as provider_name, p.specialty, s.name as service_name
+      `SELECT a.*, p.name as provider_name, p.specialty, s.name as service_name, s.duration_minutes
        FROM appointments a
        JOIN providers p ON a.provider_id = p.id
        JOIN services s ON a.service_id = s.id
        WHERE a.id = ?`
-    ).get(result.lastInsertRowid);
+    ).get(appointmentId);
+
+    // Add client_phone as null since column doesn't exist in DB yet
+    appointment.client_phone = null;
 
     res.status(201).json({ appointment });
   } catch (err) {
