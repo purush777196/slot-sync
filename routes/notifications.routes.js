@@ -199,6 +199,86 @@ router.post('/sync', (req, res, next) => {
   }
 });
 
+// POST /api/notifications/send-reminders - Batch 24-hour reminder generator
+// Optional body/query: targetDate (YYYY-MM-DD) to target a specific date; defaults to today..tomorrow (next 24h window)
+router.post('/send-reminders', (req, res, next) => {
+  try {
+    const targetDate = req.body?.targetDate || req.query.targetDate;
+    if (targetDate && !isValidDate(targetDate)) {
+      throw new AppError('Invalid targetDate (expected YYYY-MM-DD)', 400);
+    }
+
+    const now = new Date();
+    const today = now.toISOString().split('T')[0];
+    const tomorrowDate = new Date(now);
+    tomorrowDate.setUTCDate(tomorrowDate.getUTCDate() + 1);
+    const tomorrow = tomorrowDate.toISOString().split('T')[0];
+
+    const fromDate = targetDate || today;
+    const toDate = targetDate || tomorrow;
+
+    const sendBatch = db.transaction(() => {
+      const candidates = db.prepare(`
+        SELECT
+          a.id,
+          a.booking_code,
+          a.client_name,
+          a.client_email,
+          a.date,
+          a.time_slot,
+          p.name AS provider_name,
+          s.name AS service_name
+        FROM appointments a
+        JOIN providers p ON a.provider_id = p.id
+        LEFT JOIN services s ON a.service_id = s.id
+        WHERE a.status = 'Confirmed'
+          AND a.date >= ?
+          AND a.date <= ?
+        ORDER BY a.date ASC, a.time_slot ASC
+      `).all(fromDate, toDate);
+
+      const checkExisting = db.prepare(`
+        SELECT 1 FROM notifications
+        WHERE appointment_id = ? AND type = 'Reminder'
+        LIMIT 1
+      `);
+
+      const created = [];
+      let skippedExisting = 0;
+
+      for (const appt of candidates) {
+        if (checkExisting.get(appt.id)) {
+          skippedExisting += 1;
+          continue;
+        }
+
+        const serviceNote = appt.service_name ? ` (${appt.service_name})` : '';
+        const message = `Reminder: ${appt.client_name}, your appointment ${appt.booking_code}${serviceNote} with ${appt.provider_name} is scheduled on ${appt.date} at ${appt.time_slot}.`;
+        const notif = logNotification({
+          appointmentId: appt.id,
+          recipient: appt.client_email,
+          type: 'Reminder',
+          message,
+          status: 'Sent',
+        });
+        created.push(notif);
+      }
+
+      return {
+        sentCount: created.length,
+        skippedExisting,
+        totalCandidates: candidates.length,
+        window: { from: fromDate, to: toDate },
+        reminders: created,
+      };
+    });
+
+    res.json(sendBatch());
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.logNotification = logNotification;
 router.syncLifecycleNotifications = syncLifecycleNotifications;
 
