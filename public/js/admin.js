@@ -6,6 +6,7 @@
   const adminAlertMessage = document.getElementById('adminAlertMessage');
   const kpiGrid = document.getElementById('kpiGrid');
   const providerUtilizationChart = document.getElementById('providerUtilizationChart');
+  const hourlyAnalyticsChart = document.getElementById('hourlyAnalyticsChart');
   const providersTableBody = document.getElementById('providersTableBody');
   const servicesTableBody = document.getElementById('servicesTableBody');
   const addProviderBtn = document.getElementById('addProviderBtn');
@@ -143,6 +144,46 @@
     } catch (err) {
       if (window.SlotSyncUI) {
         SlotSyncUI.showError(providerUtilizationChart, err.message || 'Failed to load provider analytics', () => renderProviderUtilization(range));
+      }
+    }
+  }
+
+  async function renderHourlyAnalytics(range = 'all') {
+    if (!hourlyAnalyticsChart) return;
+    if (window.SlotSyncUI) {
+      SlotSyncUI.showLoading(hourlyAnalyticsChart, 'Loading hourly distribution...');
+    }
+
+    try {
+      const data = await SlotSyncAPI.get(`/api/admin/analytics/hourly?range=${encodeURIComponent(range)}`);
+      const hours = data.hours || [];
+      if (hours.length === 0) {
+        if (window.SlotSyncUI) {
+          SlotSyncUI.showEmpty(hourlyAnalyticsChart, 'No hourly booking data', 'Bookings will populate peak hours');
+        }
+        return;
+      }
+
+      const maxCount = Math.max(...hours.map(h => h.count));
+      hourlyAnalyticsChart.innerHTML = hours.map(h => {
+        const pct = Math.max(0, Math.min(100, h.pct || 0));
+        const isPeak = h.count === maxCount && maxCount > 0;
+        const fill = isPeak ? 'var(--warning, #d97706)' : 'var(--primary, #2563eb)';
+        return `
+          <div class="bar-row">
+            <div class="bar-label">${formatHourLabel(h.hour)}${isPeak ? ' ★' : ''}</div>
+            <div class="bar-track" role="img" aria-label="${formatHourLabel(h.hour)}: ${h.count} bookings">
+              <svg class="bar-fill-svg" viewBox="0 0 100 22" preserveAspectRatio="none">
+                <rect x="0" y="0" width="${pct}" height="22" rx="4" fill="${fill}"></rect>
+              </svg>
+            </div>
+            <div class="bar-value">${h.count} bkg${h.count === 1 ? '' : 's'}</div>
+          </div>
+        `;
+      }).join('');
+    } catch (err) {
+      if (window.SlotSyncUI) {
+        SlotSyncUI.showError(hourlyAnalyticsChart, err.message || 'Failed to load hourly analytics', () => renderHourlyAnalytics(range));
       }
     }
   }
@@ -484,6 +525,7 @@
   populateProviderFormSelects();
   renderKPIs();
   renderProviderUtilization();
+  renderHourlyAnalytics();
   renderProvidersTable();
   renderServicesTable();
 })();
