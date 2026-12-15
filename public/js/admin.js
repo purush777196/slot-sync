@@ -5,6 +5,7 @@
   const adminAlertTitle = document.getElementById('adminAlertTitle');
   const adminAlertMessage = document.getElementById('adminAlertMessage');
   const kpiGrid = document.getElementById('kpiGrid');
+  const kpiRangeGroup = document.getElementById('kpiRangeGroup');
   const providerUtilizationChart = document.getElementById('providerUtilizationChart');
   const hourlyAnalyticsChart = document.getElementById('hourlyAnalyticsChart');
   const providersTableBody = document.getElementById('providersTableBody');
@@ -23,6 +24,15 @@
 
   let providersCache = [];
   let editingProviderId = null;
+  let currentRange = 'all';
+
+  function refreshAnalytics() {
+    return Promise.all([
+      renderKPIs(currentRange),
+      renderProviderUtilization(currentRange),
+      renderHourlyAnalytics(currentRange),
+    ]);
+  }
 
   function showAdminAlert(type, title, message) {
     adminAlertTitle.textContent = title;
@@ -286,7 +296,7 @@
         SlotSyncToast.success(`${name} added to catalog`);
       }
 
-      await Promise.all([renderServicesTable(), renderKPIs()]);
+      await Promise.all([renderServicesTable(), refreshAnalytics()]);
     } catch (err) {
       if (window.SlotSyncToast) {
         SlotSyncToast.error(err.message || 'Failed to add service');
@@ -377,7 +387,7 @@
       }
 
       closeProviderModalFn();
-      await Promise.all([renderProvidersTable(), renderKPIs()]);
+      await Promise.all([renderProvidersTable(), refreshAnalytics()]);
     } catch (err) {
       if (window.SlotSyncToast) {
         SlotSyncToast.error(err.message || 'Failed to save provider');
@@ -421,6 +431,21 @@
   cancelProviderModal.addEventListener('click', closeProviderModalFn);
   saveProviderBtn.addEventListener('click', saveProvider);
   serviceForm.addEventListener('submit', saveService);
+  if (kpiRangeGroup) {
+    kpiRangeGroup.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-range]');
+      if (!btn) return;
+      const nextRange = btn.dataset.range;
+      if (nextRange === currentRange) return;
+      currentRange = nextRange;
+      kpiRangeGroup.querySelectorAll('[data-range]').forEach(el => {
+        const active = el.dataset.range === currentRange;
+        el.classList.toggle('btn-primary', active);
+        el.classList.toggle('btn-secondary', !active);
+      });
+      refreshAnalytics();
+    });
+  }
   servicesTableBody.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-delete-service]');
     if (!btn) return;
@@ -496,7 +521,7 @@
       if (window.SlotSyncToast) {
         SlotSyncToast.success(`${p.name} marked ${p.active ? 'Active' : 'Inactive'}`);
       }
-      await Promise.all([renderProvidersTable(), renderKPIs()]);
+      await Promise.all([renderProvidersTable(), refreshAnalytics()]);
     } catch (err) {
       if (window.SlotSyncToast) {
         SlotSyncToast.error(err.message || 'Failed to update provider status');
@@ -514,7 +539,7 @@
       if (window.SlotSyncToast) {
         SlotSyncToast.success(`Deleted "${serviceName}"`);
       }
-      await Promise.all([renderServicesTable(), renderKPIs()]);
+      await Promise.all([renderServicesTable(), refreshAnalytics()]);
     } catch (err) {
       if (window.SlotSyncToast) {
         SlotSyncToast.error(err.message || 'Failed to delete service');
@@ -523,9 +548,7 @@
   };
 
   populateProviderFormSelects();
-  renderKPIs();
-  renderProviderUtilization();
-  renderHourlyAnalytics();
+  refreshAnalytics();
   renderProvidersTable();
   renderServicesTable();
 })();
