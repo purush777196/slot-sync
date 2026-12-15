@@ -5,6 +5,7 @@
   const adminAlertTitle = document.getElementById('adminAlertTitle');
   const adminAlertMessage = document.getElementById('adminAlertMessage');
   const kpiGrid = document.getElementById('kpiGrid');
+  const providerUtilizationChart = document.getElementById('providerUtilizationChart');
   const providersTableBody = document.getElementById('providersTableBody');
   const servicesTableBody = document.getElementById('servicesTableBody');
   const addProviderBtn = document.getElementById('addProviderBtn');
@@ -105,6 +106,43 @@
       }
       if (window.SlotSyncToast) {
         SlotSyncToast.error(err.message || 'Failed to load KPI metrics');
+      }
+    }
+  }
+
+  async function renderProviderUtilization(range = 'all') {
+    if (!providerUtilizationChart) return;
+    if (window.SlotSyncUI) {
+      SlotSyncUI.showLoading(providerUtilizationChart, 'Loading provider utilization...');
+    }
+
+    try {
+      const data = await SlotSyncAPI.get(`/api/admin/analytics/providers?range=${encodeURIComponent(range)}`);
+      const providers = data.providers || [];
+      if (providers.length === 0) {
+        if (window.SlotSyncUI) {
+          SlotSyncUI.showEmpty(providerUtilizationChart, 'No provider analytics yet', 'Bookings will appear here once scheduled');
+        }
+        return;
+      }
+
+      providerUtilizationChart.innerHTML = providers.map(p => {
+        const pct = Math.max(0, Math.min(100, p.utilizationPct || 0));
+        return `
+          <div class="bar-row">
+            <div class="bar-label" title="${p.name} (${p.specialty})">${p.name}</div>
+            <div class="bar-track" role="img" aria-label="${p.name}: ${p.activeBookings} bookings (${pct}%)">
+              <svg class="bar-fill-svg" viewBox="0 0 100 22" preserveAspectRatio="none">
+                <rect x="0" y="0" width="${pct}" height="22" rx="4" fill="var(--primary, #2563eb)"></rect>
+              </svg>
+            </div>
+            <div class="bar-value">${p.activeBookings} bkgs • $${Number(p.revenue || 0).toFixed(0)}</div>
+          </div>
+        `;
+      }).join('');
+    } catch (err) {
+      if (window.SlotSyncUI) {
+        SlotSyncUI.showError(providerUtilizationChart, err.message || 'Failed to load provider analytics', () => renderProviderUtilization(range));
       }
     }
   }
@@ -445,6 +483,7 @@
 
   populateProviderFormSelects();
   renderKPIs();
+  renderProviderUtilization();
   renderProvidersTable();
   renderServicesTable();
 })();
