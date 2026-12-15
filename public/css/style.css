@@ -830,7 +830,82 @@ body {
   color: white;
 }
 
-#booking-summary,
+#booking-summary-card {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--primary);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  color: var(--text);
+}
+
+#booking-summary-card dt {
+  color: var(--text-muted);
+  font-size: .8125rem;
+  margin-bottom: .25rem;
+}
+
+#booking-summary-card dd {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+#summary-price {
+  font-variant-numeric: tabular-nums;
+}
+
+.receipt-brand { display: none; }
+#booking-receipt-modal .modal-footer { flex-wrap: wrap; }
+
+@media print {
+  body:has(#booking-receipt-modal.active) > :not(#booking-receipt-modal),
+  #booking-receipt-modal button,
+  #booking-receipt-modal .modal-footer {
+    display: none !important;
+  }
+
+  body:has(#booking-receipt-modal.active),
+  #booking-receipt-modal.active,
+  #booking-receipt-modal.active * {
+    background: white !important;
+    color: black !important;
+    box-shadow: none !important;
+    transition: none !important;
+  }
+
+  body:has(#booking-receipt-modal.active),
+  #booking-receipt-modal.active,
+  #booking-receipt-modal.active .modal {
+    display: block;
+    position: static;
+    padding: 0;
+    min-height: 0;
+    height: auto;
+    line-height: 1.35;
+    max-width: none;
+    max-height: none;
+    overflow: visible;
+    transform: none;
+    opacity: 1;
+    visibility: visible;
+  }
+
+  .receipt-brand {
+    display: block;
+    font-size: 24pt;
+    margin-bottom: 8pt;
+  }
+
+  #booking-receipt-modal .receipt-code { border: 1pt solid black; }
+  #booking-receipt-modal .modal-body { padding: 12pt; }
+  #booking-receipt-modal dl { row-gap: 6pt; }
+  #booking-receipt-modal dd { font-weight: 600; }
+}
+
 #booking-receipt-modal .receipt-code {
   padding: 1rem;
   background: var(--primary-light);

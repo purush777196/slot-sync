@@ -142,9 +142,9 @@
     }
   }
 
-  let selectedProviderName = '';
+  let selectedProvider = null;
   function selectProvider(providerId) {
-    selectedProviderName = window.__cachedProviders.find(p => p.id === providerId).name;
+    selectedProvider = window.__cachedProviders.find(p => p.id === providerId);
     selectedProviderId = providerId;
     providerSelector.querySelectorAll('.provider-card').forEach(card => {
       const isActive = parseInt(card.dataset.providerId, 10) === providerId;
@@ -173,7 +173,7 @@
     fields.requested_date.value = selectedDate;
     fields.client_name.value = clientNameInput.value;
     fields.client_email.value = clientEmailInput.value;
-    document.getElementById('waitlist-provider').textContent = selectedProviderName;
+    document.getElementById('waitlist-provider').textContent = selectedProvider.name;
     document.getElementById('waitlist-date').textContent = formatDisplayDate(selectedDate);
     waitlistModal.classList.add('active');
     document.querySelector('main').inert = true;
@@ -301,12 +301,24 @@
     showBookingForm();
   }
 
+  const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+
+  function updateBookingSummary() {
+    const service = window.__cachedServices?.find(s => s.id === Number(serviceSelect.value));
+    const pending = 'Not selected yet';
+    document.getElementById('summary-provider').textContent = selectedProvider
+      ? `${selectedProvider.name} · ${selectedProvider.specialty}` : pending;
+    document.getElementById('summary-service').textContent = service?.name ?? pending;
+    document.getElementById('summary-duration').textContent = service ? `${service.duration_minutes} mins` : pending;
+    document.getElementById('summary-price').textContent = service ? currency.format(service.price) : pending;
+    document.getElementById('summary-date').textContent = selectedDate ? formatDisplayDate(selectedDate) : pending;
+    document.getElementById('summary-time').textContent = selectedTimeSlot ? formatTimeLabel(selectedTimeSlot) : pending;
+  }
+
   function showBookingForm() {
     selectSlotPrompt.style.display = 'none';
     bookingForm.classList.remove('hidden');
-    const provider = window.__cachedProviders.find(p => p.id === selectedProviderId);
-    document.getElementById('booking-summary').textContent =
-      [provider?.name, formatDisplayDate(selectedDate), formatTimeLabel(selectedTimeSlot)].join(' · ');
+    updateBookingSummary();
   }
 
   function hideBookingForm() {
@@ -318,9 +330,14 @@
       selectedSlotButton = null;
       selectedTimeSlot = null;
     }
+    updateBookingSummary();
   }
 
   function showReceipt(appointment) {
+    const service = window.__cachedServices.find(s => s.id === appointment.service_id);
+    const price = appointment.price ?? service?.price;
+    document.getElementById('receipt-price').textContent = price == null ? 'Unavailable' : currency.format(price);
+    document.getElementById('receipt-duration').textContent = `${appointment.duration_minutes} mins`;
     bookingCode.textContent = appointment.booking_code;
     document.getElementById('receipt-provider').textContent = appointment.provider_name;
     document.getElementById('receipt-service').textContent = appointment.service_name;
@@ -338,6 +355,7 @@
     (slotGrid.querySelector('.available') || datePicker).focus();
   }
 
+  document.getElementById('print-receipt-btn').addEventListener('click', () => window.print());
   doneBtn.addEventListener('click', closeReceipt);
   receipt.addEventListener('keydown', e => {
     if (e.key === 'Escape') closeReceipt();
