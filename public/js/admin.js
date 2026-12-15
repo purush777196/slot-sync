@@ -104,25 +104,35 @@
     }
   }
 
-  function renderProvidersTable() {
-    const today = getTodayDateString();
-    providersTableBody.innerHTML = MOCK_DATA.providers.map(provider => {
-      const todayAppts = getAppointmentsForProviderDate(provider.id, today).length;
-      return `
+  async function renderProvidersTable() {
+    try {
+      const data = await SlotSyncAPI.get('/api/admin/providers');
+      const providers = data.providers || [];
+      if (providers.length === 0) {
+        providersTableBody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);">No providers found</td></tr>';
+        return;
+      }
+
+      providersTableBody.innerHTML = providers.map(provider => `
         <tr>
           <td>${provider.name}</td>
           <td>${provider.specialty}</td>
-          <td>${formatTime(provider.start_hour)}:00 - ${formatTime(provider.end_hour)}:00</td>
+          <td>${provider.start_hour} - ${provider.end_hour}</td>
           <td>${provider.slot_duration} min</td>
-          <td>${todayAppts}</td>
+          <td>${provider.appointments_today ?? 0}</td>
           <td>
             <button class="btn btn-ghost btn-sm" onclick="editProvider(${provider.id})" aria-label="Edit ${provider.name}">
               <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125" /></svg>
             </button>
           </td>
         </tr>
-      `;
-    }).join('');
+      `).join('');
+    } catch (err) {
+      providersTableBody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--danger);">Failed to load providers</td></tr>';
+      if (window.SlotSyncToast) {
+        SlotSyncToast.error(err.message || 'Failed to load providers');
+      }
+    }
   }
 
   function renderServicesTable() {
@@ -146,10 +156,9 @@
     const startHour = document.getElementById('providerStartHour');
     const endHour = document.getElementById('providerEndHour');
     for (let h = 0; h <= 23; h++) {
-      const val = String(h).padStart(2, '0');
-      const label = `${val}:00`;
-      startHour.innerHTML += `<option value="${h}">${label}</option>`;
-      endHour.innerHTML += `<option value="${h}">${label}</option>`;
+      const label = `${String(h).padStart(2, '0')}:00`;
+      startHour.innerHTML += `<option value="${label}">${label}</option>`;
+      endHour.innerHTML += `<option value="${label}">${label}</option>`;
     }
   }
 
@@ -164,14 +173,14 @@
     providerModal.classList.remove('active');
   }
 
-  function saveProvider() {
+  async function saveProvider() {
     const name = document.getElementById('providerName').value.trim();
     const specialty = document.getElementById('providerSpecialty').value.trim();
-    const startHour = parseInt(document.getElementById('providerStartHour').value, 10);
-    const endHour = parseInt(document.getElementById('providerEndHour').value, 10);
+    const startHour = document.getElementById('providerStartHour').value;
+    const endHour = document.getElementById('providerEndHour').value;
     const slotDuration = parseInt(document.getElementById('providerSlotDuration').value, 10);
 
-    if (!name || !specialty || isNaN(startHour) || isNaN(endHour) || isNaN(slotDuration)) {
+    if (!name || !specialty || !startHour || !endHour || isNaN(slotDuration)) {
       showAdminAlert('warning', 'Missing Fields', 'Please fill in all required fields');
       return;
     }
@@ -181,21 +190,37 @@
       return;
     }
 
-    const newProvider = {
-      id: Math.max(...MOCK_DATA.providers.map(p => p.id)) + 1,
-      name,
-      specialty,
-      start_hour: startHour,
-      end_hour: endHour,
-      slot_duration: slotDuration,
-      color: '#' + Math.floor(Math.random() * 16777215).toString(16).padStart(6, '0'),
-    };
+    if (window.SlotSyncUI) {
+      SlotSyncUI.setButtonLoading(saveProviderBtn, true, 'Saving...');
+    }
 
-    MOCK_DATA.providers.push(newProvider);
-    showAdminAlert('success', 'Provider Added', `${name} has been added as a ${specialty} provider`);
-    closeProviderModalFn();
-    renderProvidersTable();
-    renderKPIs();
+    try {
+      await SlotSyncAPI.post('/api/admin/providers', {
+        name,
+        specialty,
+        start_hour: startHour,
+        end_hour: endHour,
+        slot_duration: slotDuration,
+      });
+
+      if (window.SlotSyncToast) {
+        SlotSyncToast.success(`${name} has been added`);
+      } else {
+        showAdminAlert('success', 'Provider Added', `${name} has been added as a ${specialty} provider`);
+      }
+
+      closeProviderModalFn();
+      await Promise.all([renderProvidersTable(), renderKPIs()]);
+    } catch (err) {
+      if (window.SlotSyncToast) {
+        SlotSyncToast.error(err.message || 'Failed to add provider');
+      }
+      showAdminAlert('warning', 'Error', err.message || 'Failed to add provider');
+    } finally {
+      if (window.SlotSyncUI) {
+        SlotSyncUI.setButtonLoading(saveProviderBtn, false);
+      }
+    }
   }
 
   function exportToCSV(data, filename) {
