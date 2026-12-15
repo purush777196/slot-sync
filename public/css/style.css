@@ -1442,6 +1442,56 @@ body {
 }
 
 /* Provider dashboard */
+#provider-slot-preview-card .panel-header,
+.preview-toolbar {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  flex-wrap: wrap;
+}
+
+.preview-toolbar {
+  margin-bottom: 1rem;
+  align-items: end;
+}
+
+.preview-toolbar > div { flex: 1 1 18rem; min-width: 0; }
+#preview-date { font-size: .9rem; padding-block: .5rem; }
+#preview-slot-summary { color: var(--text); }
+
+#provider-slot-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  gap: .75rem;
+}
+
+#provider-slot-preview-grid .ss-state-box { grid-column: 1 / -1; }
+
+.preview-slot {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: .375rem;
+  padding: .875rem;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.preview-slot span {
+  padding: .25rem .5rem;
+  font-size: .8125rem;
+  border-radius: .5rem;
+}
+
+.preview-slot.is-open { border-left: 3px solid var(--success); }
+.preview-slot.is-open span { background: var(--success-light); }
+.preview-slot.is-booked { border-left: 3px solid var(--danger); }
+.preview-slot.is-booked span { background: var(--danger-light); }
+
 #provider-week-strip {
   position: relative;
   display: grid;

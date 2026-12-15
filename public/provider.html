@@ -89,6 +89,26 @@
       </div>
     </section>
 
+    <section class="panel" id="provider-slot-preview-card" aria-labelledby="preview-title">
+      <div class="panel-header">
+        <h2 class="panel-title" id="preview-title">Live Client-View Slot Preview</h2>
+        <span class="badge badge-info" id="preview-slot-summary" aria-live="polite"></span>
+      </div>
+      <div class="panel-body">
+        <div class="preview-toolbar">
+          <div>
+            <label class="form-label" for="preview-service-select">Service duration</label>
+            <select class="form-select" id="preview-service-select">
+              <option value="">Default Provider Slot</option>
+            </select>
+          </div>
+          <time id="preview-date"></time>
+          <button class="btn btn-secondary btn-sm" type="button" id="refresh-preview">Refresh</button>
+        </div>
+        <div id="provider-slot-preview-grid"></div>
+      </div>
+    </section>
+
     <div class="provider-settings">
       <section class="panel" aria-labelledby="hoursTitle">
         <div class="panel-header">
