@@ -13,6 +13,8 @@
   const closeProviderModal = document.getElementById('closeProviderModal');
   const cancelProviderModal = document.getElementById('cancelProviderModal');
   const saveProviderBtn = document.getElementById('saveProviderBtn');
+  const serviceForm = document.getElementById('serviceForm');
+  const saveServiceBtn = document.getElementById('saveServiceBtn');
   const exportAppointmentsBtn = document.getElementById('exportAppointmentsBtn');
   const exportProvidersBtn = document.getElementById('exportProvidersBtn');
   const exportServicesBtn = document.getElementById('exportServicesBtn');
@@ -146,21 +148,76 @@
     }
   }
 
-  function renderServicesTable() {
-    servicesTableBody.innerHTML = MOCK_DATA.services.map(service => {
-      const providerNames = service.provider_ids.map(id => {
-        const p = getProviderById(id);
-        return p ? p.name : 'Unknown';
-      }).join(', ');
-      return `
+  async function renderServicesTable() {
+    try {
+      const data = await SlotSyncAPI.get('/api/admin/services');
+      const services = data.services || [];
+      if (services.length === 0) {
+        servicesTableBody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);">No services found</td></tr>';
+        return;
+      }
+
+      servicesTableBody.innerHTML = services.map(service => `
         <tr>
           <td>${service.name}</td>
-          <td>${service.duration} min</td>
-          <td>$${service.price}</td>
-          <td>${providerNames}</td>
+          <td>${service.duration_minutes} min</td>
+          <td>$${Number(service.price).toFixed(2)}</td>
+          <td>${service.appointments_count ?? 0}</td>
+          <td>
+            <button class="btn btn-ghost btn-sm" style="color:var(--danger);" data-delete-service="${service.id}" data-service-name="${String(service.name).replace(/"/g, '&quot;')}" aria-label="Delete service">
+              Delete
+            </button>
+          </td>
         </tr>
-      `;
-    }).join('');
+      `).join('');
+    } catch (err) {
+      servicesTableBody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--danger);">Failed to load services</td></tr>';
+      if (window.SlotSyncToast) {
+        SlotSyncToast.error(err.message || 'Failed to load services');
+      }
+    }
+  }
+
+  async function saveService(event) {
+    event.preventDefault();
+    const name = document.getElementById('serviceName').value.trim();
+    const durationMinutes = parseInt(document.getElementById('serviceDuration').value, 10);
+    const price = parseFloat(document.getElementById('servicePrice').value);
+
+    if (!name || isNaN(durationMinutes) || isNaN(price) || price < 0) {
+      showAdminAlert('warning', 'Invalid Service', 'Enter a valid name, duration, and non-negative price');
+      return;
+    }
+
+    if (window.SlotSyncUI) {
+      SlotSyncUI.setButtonLoading(saveServiceBtn, true, 'Adding...');
+    }
+
+    try {
+      await SlotSyncAPI.post('/api/admin/services', {
+        name,
+        duration_minutes: durationMinutes,
+        price,
+      });
+
+      serviceForm.reset();
+      document.getElementById('serviceDuration').value = '30';
+
+      if (window.SlotSyncToast) {
+        SlotSyncToast.success(`${name} added to catalog`);
+      }
+
+      await Promise.all([renderServicesTable(), renderKPIs()]);
+    } catch (err) {
+      if (window.SlotSyncToast) {
+        SlotSyncToast.error(err.message || 'Failed to add service');
+      }
+      showAdminAlert('warning', 'Error', err.message || 'Failed to add service');
+    } finally {
+      if (window.SlotSyncUI) {
+        SlotSyncUI.setButtonLoading(saveServiceBtn, false);
+      }
+    }
   }
 
   function populateProviderFormSelects() {
@@ -284,6 +341,12 @@
   closeProviderModal.addEventListener('click', closeProviderModalFn);
   cancelProviderModal.addEventListener('click', closeProviderModalFn);
   saveProviderBtn.addEventListener('click', saveProvider);
+  serviceForm.addEventListener('submit', saveService);
+  servicesTableBody.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-delete-service]');
+    if (!btn) return;
+    window.deleteService(Number(btn.dataset.deleteService), btn.dataset.serviceName || 'this service');
+  });
 
   exportAppointmentsBtn.addEventListener('click', () => {
     const exportData = MOCK_DATA.appointments.map(a => ({
@@ -358,6 +421,24 @@
     } catch (err) {
       if (window.SlotSyncToast) {
         SlotSyncToast.error(err.message || 'Failed to update provider status');
+      }
+    }
+  };
+
+  window.deleteService = async function (serviceId, serviceName) {
+    if (!window.confirm(`Delete service "${serviceName}"?`)) {
+      return;
+    }
+
+    try {
+      await SlotSyncAPI.del(`/api/admin/services/${serviceId}`);
+      if (window.SlotSyncToast) {
+        SlotSyncToast.success(`Deleted "${serviceName}"`);
+      }
+      await Promise.all([renderServicesTable(), renderKPIs()]);
+    } catch (err) {
+      if (window.SlotSyncToast) {
+        SlotSyncToast.error(err.message || 'Failed to delete service');
       }
     }
   };
