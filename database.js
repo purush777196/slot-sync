@@ -122,6 +122,25 @@ function seedCoreData() {
     ON audit_logs(created_at DESC)
   `);
 
+  // Create clinic_settings singleton table
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS clinic_settings (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      business_name TEXT NOT NULL DEFAULT 'SlotSync Clinic',
+      timezone TEXT NOT NULL DEFAULT 'America/New_York',
+      max_advance_days INTEGER NOT NULL DEFAULT 30,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  const settingsCount = db.prepare('SELECT COUNT(*) as count FROM clinic_settings').get().count;
+  if (settingsCount === 0) {
+    db.prepare(`
+      INSERT INTO clinic_settings (id, business_name, timezone, max_advance_days)
+      VALUES (1, 'SlotSync Clinic', 'America/New_York', 30)
+    `).run();
+  }
+
   // Indexes for common queries
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_blocked_provider_date

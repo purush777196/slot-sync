@@ -27,6 +27,8 @@
   const exportStatusFilter = document.getElementById('exportStatusFilter');
   const auditLogsTableBody = document.getElementById('auditLogsTableBody');
   const auditEntityFilter = document.getElementById('auditEntityFilter');
+  const clinicSettingsForm = document.getElementById('clinicSettingsForm');
+  const saveSettingsBtn = document.getElementById('saveSettingsBtn');
 
   let providersCache = [];
   let servicesCache = [];
@@ -54,6 +56,58 @@
     if (action.includes('DELETED')) return 'danger';
     if (action.includes('UPDATED') || action.includes('TOGGLED')) return 'info';
     return 'neutral';
+  }
+
+  async function loadClinicSettings() {
+    if (!clinicSettingsForm) return;
+    try {
+      const data = await SlotSyncAPI.get('/api/admin/settings');
+      const s = data.settings;
+      if (!s) return;
+      document.getElementById('settingBusinessName').value = s.business_name;
+      document.getElementById('settingTimezone').value = s.timezone;
+      document.getElementById('settingMaxAdvanceDays').value = s.max_advance_days;
+    } catch (err) {
+      if (window.SlotSyncToast) {
+        SlotSyncToast.error(err.message || 'Failed to load clinic settings');
+      }
+    }
+  }
+
+  async function saveClinicSettings(event) {
+    event.preventDefault();
+    const businessName = document.getElementById('settingBusinessName').value.trim();
+    const timezone = document.getElementById('settingTimezone').value.trim();
+    const maxAdvanceDays = parseInt(document.getElementById('settingMaxAdvanceDays').value, 10);
+
+    if (!businessName || !timezone || isNaN(maxAdvanceDays) || maxAdvanceDays < 1 || maxAdvanceDays > 365) {
+      showAdminAlert('warning', 'Invalid Settings', 'Provide business name, timezone, and max advance days (1-365)');
+      return;
+    }
+
+    if (window.SlotSyncUI) {
+      SlotSyncUI.setButtonLoading(saveSettingsBtn, true, 'Saving...');
+    }
+
+    try {
+      await SlotSyncAPI.put('/api/admin/settings', {
+        business_name: businessName,
+        timezone,
+        max_advance_days: maxAdvanceDays,
+      });
+      if (window.SlotSyncToast) {
+        SlotSyncToast.success('Clinic settings saved');
+      }
+      await renderAuditLogs();
+    } catch (err) {
+      if (window.SlotSyncToast) {
+        SlotSyncToast.error(err.message || 'Failed to save clinic settings');
+      }
+    } finally {
+      if (window.SlotSyncUI) {
+        SlotSyncUI.setButtonLoading(saveSettingsBtn, false);
+      }
+    }
   }
 
   async function renderAuditLogs() {
@@ -500,6 +554,9 @@
   if (auditEntityFilter) {
     auditEntityFilter.addEventListener('change', renderAuditLogs);
   }
+  if (clinicSettingsForm) {
+    clinicSettingsForm.addEventListener('submit', saveClinicSettings);
+  }
   if (kpiRangeGroup) {
     kpiRangeGroup.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-range]');
@@ -658,4 +715,5 @@
   refreshAnalytics();
   renderProvidersTable();
   renderServicesTable();
+  loadClinicSettings();
 })();

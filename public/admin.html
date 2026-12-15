@@ -195,6 +195,33 @@
       </div>
     </section>
 
+    <section class="panel" aria-labelledby="clinicSettingsTitle" style="margin-top: 1.5rem;">
+      <div class="panel-header">
+        <h2 class="panel-title" id="clinicSettingsTitle">Clinic Settings</h2>
+      </div>
+      <div class="panel-body">
+        <form id="clinicSettingsForm">
+          <div class="form-row" style="align-items: flex-end;">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="settingBusinessName" class="form-label">Business Name *</label>
+              <input type="text" id="settingBusinessName" class="form-input" placeholder="SlotSync Clinic" required>
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="settingTimezone" class="form-label">Timezone *</label>
+              <input type="text" id="settingTimezone" class="form-input" placeholder="America/New_York" required>
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="settingMaxAdvanceDays" class="form-label">Max Advance Days *</label>
+              <input type="number" id="settingMaxAdvanceDays" class="form-input" min="1" max="365" value="30" required>
+            </div>
+            <div style="margin-bottom: 0;">
+              <button type="submit" class="btn btn-primary" id="saveSettingsBtn">Save Settings</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </section>
+
     <section class="panel" aria-labelledby="auditLogTitle" style="margin-top: 1.5rem;">
       <div class="panel-header">
         <h2 class="panel-title" id="auditLogTitle">Recent Activity / Audit Log</h2>
