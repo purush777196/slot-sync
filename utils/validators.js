@@ -75,6 +75,10 @@ function isNonEmptyString(value) {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+function isPositiveDecimal(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
 function isNegativeNumber(value) {
   return typeof value === 'number' && Number.isFinite(value) && value < 0;
 }
@@ -285,6 +289,7 @@ module.exports = {
   isValidBoolean,
   isValidBooleanString,
   isNonEmptyString,
+  isPositiveDecimal,
   isNegativeNumber,
   isValidCurrencyAmount,
   isValidPostalCode,
