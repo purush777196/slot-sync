@@ -63,6 +63,15 @@ function isValidArray(value, allowEmpty = true) {
   return Array.isArray(value) && (allowEmpty || value.length > 0);
 }
 
+function isValidObject(value, allowEmpty = true) {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    (allowEmpty || Object.keys(value).length > 0)
+  );
+}
+
 function isValidBoolean(value) {
   return typeof value === 'boolean';
 }
@@ -292,6 +301,7 @@ module.exports = {
   isValidSortOrder,
   isValidFileExtension,
   isValidArray,
+  isValidObject,
   isValidBoolean,
   isValidEnumValue,
   isValidBooleanString,
