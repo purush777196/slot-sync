@@ -2,7 +2,36 @@ const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const { AppError } = require('../middleware/errorHandler');
-const { isValidDate, parsePositiveInt } = require('../utils/validators');
+const { isValidDate, isValidTime, parsePositiveInt, requireFields } = require('../utils/validators');
+const { timeToMinutes } = require('../utils/slotEngine');
+
+router.patch('/:id/schedule', (req, res, next) => {
+  try {
+    const id = parsePositiveInt(req.params.id, 'provider id');
+    const body = req.body ?? {};
+    requireFields(body, ['start_hour', 'end_hour', 'slot_duration', 'buffer_minutes']);
+    const { start_hour, end_hour, slot_duration, buffer_minutes } = body;
+    if (!isValidTime(start_hour) || !isValidTime(end_hour) ||
+        timeToMinutes(start_hour) >= timeToMinutes(end_hour)) {
+      throw new AppError('Start hour must be earlier than end hour', 400);
+    }
+    if (!Number.isInteger(slot_duration) || slot_duration < 10 || slot_duration > 240) {
+      throw new AppError('Slot duration must be an integer between 10 and 240 minutes', 400);
+    }
+    if (!Number.isInteger(buffer_minutes) || buffer_minutes < 0 || buffer_minutes > 120) {
+      throw new AppError('Buffer must be an integer between 0 and 120 minutes', 400);
+    }
+
+    const provider = db.prepare(
+      `UPDATE providers SET start_hour = ?, end_hour = ?, slot_duration = ?, buffer_minutes = ?
+       WHERE id = ? RETURNING *`
+    ).get(start_hour, end_hour, slot_duration, buffer_minutes, id);
+    if (!provider) throw new AppError('Provider not found', 404);
+    res.json({ message: 'Schedule settings updated', provider });
+  } catch (err) {
+    next(err);
+  }
+});
 
 router.get('/appointments', (req, res, next) => {
   try {

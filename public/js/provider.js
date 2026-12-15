@@ -108,7 +108,6 @@
     try {
       const data = await window.SlotSyncAPI.get(`/api/provider/appointments?${query}`);
       if (request !== requestId) return;
-      showProfile(data.provider);
       renderSchedule(data.appointments);
     } catch (err) {
       if (request === requestId) showFailure(err, loadSchedule);
@@ -119,9 +118,8 @@
     selectedProviderId = Number(selector.value);
     const provider = providers.find(p => p.id === selectedProviderId);
     showProfile(provider);
-    startHour.value = parseInt(provider.start_hour, 10);
-    endHour.value = parseInt(provider.end_hour, 10);
-    slotDuration.value = provider.slot_duration;
+    populateSettings(provider);
+    saveBtn.disabled = false;
     renderTimeOffList();
     return loadSchedule();
   }
@@ -156,11 +154,52 @@
   document.getElementById('previousAgendaDay').addEventListener('click', () => setDate(shiftDate(dateFilter.value || today, -1)));
   document.getElementById('nextAgendaDay').addEventListener('click', () => setDate(shiftDate(dateFilter.value || today, 1)));
 
-  // Working hours and time off are local previews until their APIs are connected.
-  const startHour = document.getElementById('startHour');
-  const endHour = document.getElementById('endHour');
-  const slotDuration = document.getElementById('slotDuration');
-  const hoursForm = document.getElementById('hoursForm');
+  const hoursForm = document.getElementById('provider-schedule-settings-form');
+  const startHour = document.getElementById('schedule-start-hour');
+  const endHour = document.getElementById('schedule-end-hour');
+  const slotDuration = document.getElementById('schedule-slot-duration');
+  const bufferMinutes = document.getElementById('schedule-buffer-minutes');
+  const saveBtn = document.getElementById('save-schedule-settings-btn');
+
+  function populateSettings(provider) {
+    startHour.value = provider.start_hour;
+    endHour.value = provider.end_hour;
+    slotDuration.value = provider.slot_duration;
+    bufferMinutes.value = provider.buffer_minutes;
+  }
+
+  hoursForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (saveBtn.disabled) return;
+    if (startHour.value >= endHour.value) {
+      window.SlotSyncToast.warning('Start hour must be earlier than end hour');
+      endHour.focus();
+      return;
+    }
+
+    const providerId = selectedProviderId;
+    const payload = {
+      start_hour: startHour.value,
+      end_hour: endHour.value,
+      slot_duration: slotDuration.valueAsNumber,
+      buffer_minutes: bufferMinutes.valueAsNumber
+    };
+    window.SlotSyncUI.setButtonLoading(saveBtn, true, 'Saving...');
+    selector.disabled = true;
+    try {
+      const { provider } = await window.SlotSyncAPI.patch(`/api/provider/${providerId}/schedule`, payload);
+      Object.assign(providers.find(p => p.id === providerId), provider);
+      showProfile(provider);
+      window.SlotSyncToast.success('Schedule settings updated');
+    } catch (err) {
+      window.SlotSyncToast.error(err.message);
+    } finally {
+      selector.disabled = false;
+      window.SlotSyncUI.setButtonLoading(saveBtn, false);
+    }
+  });
+
+  // Time off remains a local preview.
   const timeOffForm = document.getElementById('timeOffForm');
   const timeOffType = document.getElementById('timeOffType');
   const customRangeFields = document.getElementById('customRangeFields');
@@ -177,14 +216,6 @@
 
   timeOffForm.querySelector('#timeOffDate').min = today;
   timeOffForm.querySelector('#timeOffDate').value = today;
-
-  // Populate hour selects
-  for (let h = 0; h <= 23; h++) {
-    const val = String(h).padStart(2, '0');
-    const label = `${val}:00`;
-    startHour.innerHTML += `<option value="${h}">${label}</option>`;
-    endHour.innerHTML += `<option value="${h}">${label}</option>`;
-  }
 
   function showProviderAlert(type, title, message) {
     providerAlertTitle.textContent = title;
@@ -230,18 +261,6 @@
     const date = new Date(dateStr + 'T00:00:00');
     return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
   }
-
-  hoursForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const provider = providers.find(p => p.id === selectedProviderId);
-    if (provider) {
-      provider.start_hour = startHour.selectedOptions[0].text;
-      provider.end_hour = endHour.selectedOptions[0].text;
-      provider.slot_duration = parseInt(slotDuration.value);
-      showProviderAlert('info', 'Local preview', `Working hours for ${provider.name} are not saved to the server.`);
-      showProfile(provider);
-    }
-  });
 
   timeOffType.addEventListener('change', () => {
     customRangeFields.style.display = timeOffType.value === 'custom' ? 'grid' : 'none';
