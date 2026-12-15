@@ -147,11 +147,37 @@
       </section>
     </div>
 
-    <section class="panel" aria-labelledby="exportTitle">
+    <section class="panel" aria-labelledby="exportTitle" style="margin-top: 1.5rem;">
       <div class="panel-header">
         <h2 class="panel-title" id="exportTitle">Data Export</h2>
       </div>
       <div class="panel-body">
+        <div class="form-row" style="margin-bottom: 1rem;">
+          <div class="form-group" style="margin-bottom: 0;">
+            <label for="exportFromDate" class="form-label">From Date</label>
+            <input type="date" id="exportFromDate" class="form-input">
+          </div>
+          <div class="form-group" style="margin-bottom: 0;">
+            <label for="exportToDate" class="form-label">To Date</label>
+            <input type="date" id="exportToDate" class="form-input">
+          </div>
+          <div class="form-group" style="margin-bottom: 0;">
+            <label for="exportProviderFilter" class="form-label">Provider</label>
+            <select id="exportProviderFilter" class="form-select">
+              <option value="all">All Providers</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom: 0;">
+            <label for="exportStatusFilter" class="form-label">Status</label>
+            <select id="exportStatusFilter" class="form-select">
+              <option value="all">All Statuses</option>
+              <option value="Confirmed">Confirmed</option>
+              <option value="Completed">Completed</option>
+              <option value="Cancelled">Cancelled</option>
+              <option value="No-Show">No-Show</option>
+            </select>
+          </div>
+        </div>
         <div class="flex gap-2 flex-wrap">
           <button class="btn btn-primary" id="exportAppointmentsBtn">
             <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" /></svg>
