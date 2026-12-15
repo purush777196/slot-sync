@@ -36,6 +36,13 @@ function resolveDateRangeFilter(rawRange) {
   return { range, startDate: null };
 }
 
+function logAudit(action, entityType, entityId, details, actor = 'Admin') {
+  db.prepare(`
+    INSERT INTO audit_logs (actor, action, entity_type, entity_id, details)
+    VALUES (?, ?, ?, ?, ?)
+  `).run(actor, action, entityType, entityId ?? null, details);
+}
+
 // GET /api/admin/kpis - Totals, completion rate, cancellation rate, peak hour & summary counts
 // Optional query: range=7d|30d|all (default: all)
 router.get('/kpis', (req, res, next) => {
@@ -237,6 +244,7 @@ router.post('/providers', (req, res, next) => {
     );
 
     const provider = db.prepare('SELECT * FROM providers WHERE id = ?').get(result.lastInsertRowid);
+    logAudit('PROVIDER_CREATED', 'provider', provider.id, `Created provider ${provider.name} (${provider.specialty})`);
     res.status(201).json({ provider });
   } catch (err) {
     next(err);
@@ -268,6 +276,7 @@ router.put('/providers/:id', (req, res, next) => {
     );
 
     const provider = db.prepare('SELECT * FROM providers WHERE id = ?').get(id);
+    logAudit('PROVIDER_UPDATED', 'provider', id, `Updated provider ${provider.name} (${provider.start_hour}-${provider.end_hour}, ${provider.slot_duration}m)`);
     res.json({ provider });
   } catch (err) {
     next(err);
@@ -289,6 +298,7 @@ router.patch('/providers/:id/toggle', (req, res, next) => {
 
     db.prepare('UPDATE providers SET active = ? WHERE id = ?').run(nextActive, id);
     const provider = db.prepare('SELECT * FROM providers WHERE id = ?').get(id);
+    logAudit('PROVIDER_TOGGLED', 'provider', id, `${provider.name} marked ${provider.active ? 'Active' : 'Inactive'}`);
     res.json({ provider });
   } catch (err) {
     next(err);
@@ -344,6 +354,7 @@ router.post('/services', (req, res, next) => {
     `).run(body.name.trim(), durationMinutes, Number(price.toFixed(2)));
 
     const service = db.prepare('SELECT * FROM services WHERE id = ?').get(result.lastInsertRowid);
+    logAudit('SERVICE_CREATED', 'service', service.id, `Created service ${service.name} (${service.duration_minutes}m, $${service.price})`);
     res.status(201).json({ service });
   } catch (err) {
     next(err);
@@ -360,6 +371,7 @@ router.delete('/services/:id', (req, res, next) => {
     }
 
     db.prepare('DELETE FROM services WHERE id = ?').run(id);
+    logAudit('SERVICE_DELETED', 'service', id, `Deleted service ${existing.name}`);
     res.json({ deleted: true, id });
   } catch (err) {
     next(err);
@@ -574,6 +586,32 @@ router.get('/export/csv', (req, res, next) => {
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.send(lines.join('\n'));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/admin/audit-logs - Fetch recent audit log entries
+// Optional query: limit (default 25, max 100), entityType
+router.get('/audit-logs', (req, res, next) => {
+  try {
+    const rawLimit = req.query.limit !== undefined ? parsePositiveInt(req.query.limit, 'limit') : 25;
+    const limit = Math.min(rawLimit, 100);
+    const entityType = req.query.entityType ? String(req.query.entityType).trim() : '';
+
+    let query = 'SELECT id, actor, action, entity_type, entity_id, details, created_at FROM audit_logs';
+    const params = [];
+
+    if (entityType) {
+      query += ' WHERE entity_type = ?';
+      params.push(entityType);
+    }
+
+    query += ' ORDER BY id DESC LIMIT ?';
+    params.push(limit);
+
+    const logs = db.prepare(query).all(...params);
+    res.json({ logs });
   } catch (err) {
     next(err);
   }
