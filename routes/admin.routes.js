@@ -416,4 +416,39 @@ router.get('/analytics/providers', (req, res, next) => {
   }
 });
 
+// GET /api/admin/analytics/hourly - Bookings grouped by hour of day
+// Optional query: range=7d|30d|all (default: all)
+router.get('/analytics/hourly', (req, res, next) => {
+  try {
+    const { range, startDate } = resolveDateRangeFilter(req.query.range);
+    const whereClause = startDate
+      ? "WHERE status != 'Cancelled' AND date >= ?"
+      : "WHERE status != 'Cancelled'";
+    const params = startDate ? [startDate] : [];
+
+    const rows = db.prepare(`
+      SELECT
+        substr(time_slot, 1, 2) || ':00' AS hour,
+        COUNT(*) AS count,
+        SUM(CASE WHEN status = 'Completed' THEN 1 ELSE 0 END) AS completed
+      FROM appointments
+      ${whereClause}
+      GROUP BY substr(time_slot, 1, 2)
+      ORDER BY hour ASC
+    `).all(...params);
+
+    const maxCount = rows.reduce((max, r) => Math.max(max, r.count || 0), 0);
+    const hours = rows.map(r => ({
+      hour: r.hour,
+      count: r.count || 0,
+      completed: r.completed || 0,
+      pct: maxCount > 0 ? Math.round((r.count / maxCount) * 100) : 0,
+    }));
+
+    res.json({ range, hours });
+  } catch (err) {
+    next(err);
+  }
+});
+
 module.exports = router;
