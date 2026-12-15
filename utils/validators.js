@@ -191,6 +191,25 @@ function isValidPhoneNumber(phone) {
 }
 
 /**
+ * Checks whether a password meets the required length and character categories.
+ * @param {string} password - Password to validate
+ * @returns {boolean} True if strong, false otherwise
+ */
+function isStrongPassword(password) {
+  if (typeof password !== 'string' || password.length < 8 || password.length > 64) {
+    return false;
+  }
+
+  return (
+    /[A-Z]/.test(password) &&
+    /[a-z]/.test(password) &&
+    /\d/.test(password) &&
+    /[^A-Za-z0-9\s]/.test(password) &&
+    !/\s/.test(password)
+  );
+}
+
+/**
  * Checks whether a string is an HTTP or HTTPS URL with a hostname.
  * @param {string} url - URL to validate
  * @returns {boolean} True if valid, false otherwise
@@ -317,6 +336,7 @@ module.exports = {
   isValidTimeRange,
   isValidEmail,
   isValidPhoneNumber,
+  isStrongPassword,
   isValidUrl,
   parsePositiveInt,
   parsePaginationParams,
