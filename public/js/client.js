@@ -142,7 +142,9 @@
     }
   }
 
+  let selectedProviderName = '';
   function selectProvider(providerId) {
+    selectedProviderName = window.__cachedProviders.find(p => p.id === providerId).name;
     selectedProviderId = providerId;
     providerSelector.querySelectorAll('.provider-card').forEach(card => {
       const isActive = parseInt(card.dataset.providerId, 10) === providerId;
@@ -158,37 +160,76 @@
       services.map(s => `<option value="${s.id}">${escapeHtml(s.name)} - $${s.price} (${s.duration_minutes}min)</option>`).join('');
   }
 
+  const joinBtn = document.getElementById('join-waitlist-btn');
+  const waitlistModal = document.getElementById('join-waitlist-modal');
+  const waitlistForm = document.getElementById('waitlist-form');
+  const waitlistSubmit = document.getElementById('confirm-waitlist-btn');
+  const waitlistDismiss = document.getElementById('dismiss-waitlist-btn');
+
+  joinBtn.addEventListener('click', () => {
+    waitlistForm.reset();
+    const fields = waitlistForm.elements;
+    fields.provider_id.value = selectedProviderId;
+    fields.requested_date.value = selectedDate;
+    fields.client_name.value = clientNameInput.value;
+    fields.client_email.value = clientEmailInput.value;
+    document.getElementById('waitlist-provider').textContent = selectedProviderName;
+    document.getElementById('waitlist-date').textContent = formatDisplayDate(selectedDate);
+    waitlistModal.classList.add('active');
+    document.querySelector('main').inert = true;
+    fields.client_name.focus();
+  });
+
+  function closeWaitlist() {
+    waitlistModal.classList.remove('active');
+    document.querySelector('main').inert = false;
+    joinBtn.focus();
+  }
+
+  waitlistDismiss.addEventListener('click', closeWaitlist);
+  waitlistModal.addEventListener('keydown', event => {
+    if (event.key === 'Escape') waitlistDismiss.click();
+  });
+
+  waitlistForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (waitlistSubmit.disabled) return;
+    const payload = Object.fromEntries(new FormData(waitlistForm));
+    payload.provider_id = Number(payload.provider_id);
+    window.SlotSyncUI.setButtonLoading(waitlistSubmit, true, 'Joining...');
+    waitlistDismiss.disabled = true;
+    try {
+      await window.SlotSyncAPI.post('/api/client/waitlist', payload);
+      closeWaitlist();
+      window.SlotSyncToast.success('You have been added to the waitlist!');
+    } catch (err) {
+      window.SlotSyncToast.error(err.message);
+    } finally {
+      waitlistDismiss.disabled = false;
+      window.SlotSyncUI.setButtonLoading(waitlistSubmit, false);
+    }
+  });
+
   function renderSlots(slotsData) {
-    if (!selectedProviderId || !selectedDate) {
-      slotGrid.replaceChildren(emptySlots);
-      emptySlots.style.display = 'block';
-      emptySlots.querySelector('.empty-state-title').textContent = 'Select a provider and date';
-      emptySlots.querySelector('p:last-child').textContent = 'Choose a provider and date to see available time slots';
-      slotCount.textContent = '0 slots available';
-      return;
-    }
-
-    // Handle blocked provider
-    if (slotsData?.isBlocked) {
-      slotGrid.replaceChildren(emptySlots);
-      emptySlots.style.display = 'block';
-      emptySlots.querySelector('.empty-state-title').textContent = 'Provider Unavailable';
-      emptySlots.querySelector('p:last-child').textContent = slotsData.blockReason || 'This provider is not available on the selected date';
-      slotCount.textContent = '0 slots available';
-      return;
-    }
-
     const slots = slotsData?.slots || [];
     const availableCount = slotsData?.availableCount ?? slots.filter(s => s.available).length;
     const totalCount = slotsData?.totalCount ?? slots.length;
-
     slotCount.textContent = `${availableCount} of ${totalCount} slots available`;
 
-    if (slots.length === 0) {
+    if (!availableCount || slotsData?.isBlocked) {
+      const canJoin = Boolean(selectedProviderId && selectedDate && slotsData);
       slotGrid.replaceChildren(emptySlots);
       emptySlots.style.display = 'block';
-      emptySlots.querySelector('.empty-state-title').textContent = 'No slots available';
-      emptySlots.querySelector('p:last-child').textContent = 'This provider has no working hours configured';
+      joinBtn.classList.toggle('hidden', !canJoin);
+      const title = emptySlots.querySelector('.empty-state-title');
+      const message = emptySlots.querySelector('p:last-of-type');
+      if (!canJoin) {
+        title.textContent = 'Select a provider and date';
+        message.textContent = 'Choose a provider and date to see available time slots';
+      } else {
+        title.textContent = slotsData.isBlocked ? 'Provider unavailable' : 'No open slots';
+        message.textContent = slotsData.blockReason || 'Join the waitlist or choose another date.';
+      }
       return;
     }
 

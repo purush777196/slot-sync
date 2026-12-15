@@ -779,6 +779,21 @@ body {
   border-color: var(--primary);
 }
 
+#emptySlots {
+  grid-column: 1 / -1;
+}
+
+#join-waitlist-btn {
+  margin-top: 1rem;
+  white-space: normal;
+}
+
+#join-waitlist-modal .modal {
+  max-width: 28rem;
+  color: var(--text);
+}
+
+#waitlist-summary,
 #reschedule-summary,
 #cancel-summary {
   display: grid;
@@ -798,6 +813,7 @@ body {
   color: var(--text-muted);
 }
 
+#join-waitlist-modal .modal-footer,
 #reschedule-booking-modal .modal-footer,
 #cancel-booking-modal .modal-footer {
   flex-wrap: wrap;

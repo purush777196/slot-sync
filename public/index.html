@@ -62,6 +62,7 @@
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" /></svg>
             <p class="empty-state-title">Select a provider and date</p>
             <p>Choose a provider and date to see available time slots</p>
+            <button type="button" id="join-waitlist-btn" class="btn btn-primary hidden">Join Waitlist for This Date</button>
           </div>
         </div>
       </div>
@@ -129,6 +130,40 @@
       </div>
     </section>
   </main>
+
+  <div class="modal-overlay" id="join-waitlist-modal" role="dialog" aria-modal="true"
+       aria-labelledby="waitlist-title" aria-describedby="waitlist-summary">
+    <form class="modal" id="waitlist-form">
+      <div class="modal-header">
+        <h2 class="modal-title" id="waitlist-title">Join Waitlist</h2>
+      </div>
+      <div class="modal-body">
+        <div id="waitlist-summary">
+          <strong id="waitlist-provider"></strong>
+          <p id="waitlist-date"></p>
+        </div>
+        <input type="hidden" name="provider_id">
+        <input type="hidden" name="requested_date">
+        <div class="form-group">
+          <label class="form-label" for="waitlist-name">Full name</label>
+          <input class="form-input" id="waitlist-name" name="client_name" autocomplete="name" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="waitlist-email">Email</label>
+          <input class="form-input" type="email" id="waitlist-email" name="client_email" autocomplete="email" required>
+        </div>
+        <label class="form-label" for="waitlist-priority">Priority</label>
+        <select class="form-select" id="waitlist-priority" name="priority">
+          <option>Normal</option>
+          <option>High</option>
+        </select>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="dismiss-waitlist-btn" class="btn btn-secondary">Cancel</button>
+        <button type="submit" id="confirm-waitlist-btn" class="btn btn-primary">Join Waitlist</button>
+      </div>
+    </form>
+  </div>
 
   <div class="modal-overlay" id="reschedule-booking-modal" role="dialog" aria-modal="true"
        aria-labelledby="reschedule-title" aria-describedby="reschedule-summary">
