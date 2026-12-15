@@ -1,7 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../database');
-const { isValidDate, parsePositiveInt } = require('../utils/validators');
+const { isValidDate, isPastDate, isValidTime, isValidEmail, parsePositiveInt } = require('../utils/validators');
+const { generateSlots, slotsOverlap } = require('../utils/slotEngine');
 const { AppError } = require('../middleware/errorHandler');
 
 // Reception & Queue Desk Routes - Team Member: Reception Team
@@ -104,6 +105,192 @@ router.patch('/appointments/:id/queue', (req, res, next) => {
 
     const updated = db.prepare('SELECT * FROM appointments WHERE id = ?').get(id);
     res.json({ appointment: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+function generateBookingCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const checkStmt = db.prepare('SELECT 1 FROM appointments WHERE booking_code = ?');
+  for (let attempt = 0; attempt < 10; attempt++) {
+    let code = 'SS-';
+    for (let i = 0; i < 5; i++) {
+      code += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    if (!checkStmt.get(code)) return code;
+  }
+  return `SS-${Date.now().toString(36).toUpperCase().slice(-5)}`;
+}
+
+// POST /api/reception/walk-in - Quick book a walk-in appointment with auto provider assignment
+router.post('/walk-in', (req, res, next) => {
+  try {
+    const {
+      client_name,
+      client_phone,
+      client_email,
+      service_id,
+      date,
+      time_slot,
+      provider_id,
+      notes,
+    } = req.body || {};
+
+    if (!client_name || typeof client_name !== 'string' || !client_name.trim()) {
+      throw new AppError('client_name is required.', 400);
+    }
+
+    const serviceIdInt = parsePositiveInt(service_id);
+    if (!serviceIdInt) {
+      throw new AppError('Valid service_id is required.', 400);
+    }
+
+    if (!isValidDate(date)) {
+      throw new AppError('Valid date (YYYY-MM-DD) is required.', 400);
+    }
+    if (isPastDate(date)) {
+      throw new AppError('Cannot book walk-in appointments for past dates.', 400);
+    }
+
+    if (client_email && !isValidEmail(client_email)) {
+      throw new AppError('Invalid client_email format.', 400);
+    }
+
+    if (client_phone && !/^\+?[0-9\s\-()]{7,20}$/.test(String(client_phone).trim())) {
+      throw new AppError('Invalid client_phone format.', 400);
+    }
+
+    if (time_slot && !isValidTime(time_slot)) {
+      throw new AppError('Invalid time_slot format (HH:MM).', 400);
+    }
+
+    let preferredProviderId = null;
+    if (provider_id !== undefined && provider_id !== null && provider_id !== '') {
+      preferredProviderId = parsePositiveInt(provider_id);
+      if (!preferredProviderId) {
+        throw new AppError('Invalid provider_id.', 400);
+      }
+    }
+
+    const service = db
+      .prepare('SELECT id, name, duration_minutes, price FROM services WHERE id = ?')
+      .get(serviceIdInt);
+    if (!service) {
+      throw new AppError('Service not found.', 404);
+    }
+
+    let candidateProviders = [];
+    if (preferredProviderId) {
+      const preferred = db
+        .prepare('SELECT id, name, specialty, start_hour, end_hour, slot_duration, buffer_minutes FROM providers WHERE id = ? AND active = 1')
+        .get(preferredProviderId);
+      if (!preferred) {
+        throw new AppError('Preferred provider not found or inactive.', 404);
+      }
+      candidateProviders = [preferred];
+    } else {
+      candidateProviders = db
+        .prepare('SELECT id, name, specialty, start_hour, end_hour, slot_duration, buffer_minutes FROM providers WHERE active = 1 ORDER BY id ASC')
+        .all();
+    }
+
+    if (candidateProviders.length === 0) {
+      throw new AppError('No active providers available.', 409);
+    }
+
+    let assignedProvider = null;
+    let assignedSlot = null;
+
+    for (const provider of candidateProviders) {
+      const blocked = db
+        .prepare('SELECT 1 FROM blocked_slots WHERE provider_id = ? AND date = ?')
+        .get(provider.id, date);
+      if (blocked) continue;
+
+      const slots = generateSlots({
+        startHour: provider.start_hour,
+        endHour: provider.end_hour,
+        slotDuration: service.duration_minutes,
+        bufferMinutes: provider.buffer_minutes,
+      });
+
+      const existingAppts = db
+        .prepare(
+          `SELECT a.time_slot, COALESCE(s.duration_minutes, ?) AS duration_minutes
+           FROM appointments a
+           LEFT JOIN services s ON a.service_id = s.id
+           WHERE a.provider_id = ? AND a.date = ? AND a.status != 'Cancelled'`
+        )
+        .all(provider.slot_duration, provider.id, date);
+
+      const availableSlots = slots.filter((slot) => {
+        return !existingAppts.some((appt) =>
+          slotsOverlap(
+            slot.start,
+            service.duration_minutes,
+            appt.time_slot,
+            appt.duration_minutes,
+            provider.buffer_minutes
+          )
+        );
+      });
+
+      if (time_slot) {
+        const match = availableSlots.find((s) => s.start === time_slot);
+        if (match) {
+          assignedProvider = provider;
+          assignedSlot = match.start;
+          break;
+        }
+      } else if (availableSlots.length > 0) {
+        assignedProvider = provider;
+        assignedSlot = availableSlots[0].start;
+        break;
+      }
+    }
+
+    if (!assignedProvider || !assignedSlot) {
+      throw new AppError('No available provider or time slot for the requested date.', 409);
+    }
+
+    const createWalkIn = db.transaction(() => {
+      const bookingCode = generateBookingCode();
+      const noteParts = [];
+      if (client_phone) noteParts.push(`Phone: ${String(client_phone).trim()}`);
+      if (notes) noteParts.push(String(notes).trim());
+
+      const info = db
+        .prepare(
+          `INSERT INTO appointments
+            (booking_code, provider_id, service_id, client_name, client_email, date, time_slot, status, queue_status, notes)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'Confirmed', 'Waiting', ?)`
+        )
+        .run(
+          bookingCode,
+          assignedProvider.id,
+          service.id,
+          client_name.trim(),
+          client_email ? client_email.trim() : '',
+          date,
+          assignedSlot,
+          noteParts.join(' | ')
+        );
+
+      return db.prepare('SELECT * FROM appointments WHERE id = ?').get(info.lastInsertRowid);
+    });
+
+    const appointment = createWalkIn();
+
+    res.status(201).json({
+      appointment,
+      provider: {
+        id: assignedProvider.id,
+        name: assignedProvider.name,
+        specialty: assignedProvider.specialty,
+      },
+      service,
+    });
   } catch (err) {
     next(err);
   }
