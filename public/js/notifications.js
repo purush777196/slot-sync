@@ -5,6 +5,10 @@
   const emptyNotifications = document.getElementById('emptyNotifications');
   const notificationTypeFilter = document.getElementById('notificationTypeFilter');
   const sendRemindersBtn = document.getElementById('sendRemindersBtn');
+  const waitlistTable = document.getElementById('waitlistTable');
+  const waitlistTableBody = document.getElementById('waitlistTableBody');
+  const emptyWaitlist = document.getElementById('emptyWaitlist');
+  const waitlistPrioritySort = document.getElementById('waitlistPrioritySort');
 
   function escapeHtml(text) {
     const div = document.createElement('div');
@@ -155,6 +159,88 @@
     }
   }
 
+  async function renderPriorityWaitlist() {
+    if (!waitlistTableBody) return;
+
+    const rawControl = waitlistPrioritySort ? waitlistPrioritySort.value : 'priority:all';
+    const [sort, priority] = rawControl.split(':');
+
+    try {
+      const params = new URLSearchParams({
+        sort: sort || 'priority',
+        priority: priority || 'all',
+      });
+      const data = await SlotSyncAPI.get(`/api/notifications/waitlist-priority?${params.toString()}`);
+      const entries = data.entries || [];
+
+      if (entries.length === 0) {
+        if (waitlistTable) waitlistTable.style.display = 'none';
+        if (emptyWaitlist) emptyWaitlist.style.display = 'block';
+        return;
+      }
+
+      if (waitlistTable) waitlistTable.style.display = 'table';
+      if (emptyWaitlist) emptyWaitlist.style.display = 'none';
+
+      waitlistTableBody.innerHTML = entries.map((entry, index) => {
+        const isHigh = entry.priority === 'High';
+        const priorityClass = isHigh ? 'danger' : 'neutral';
+        const statusClass = entry.status === 'Waiting' ? 'warning' : entry.status === 'Promoted' ? 'success' : 'neutral';
+        const dateLabel = entry.requested_date
+          ? new Date(`${entry.requested_date}T00:00:00`).toLocaleDateString('en-US', {
+              weekday: 'short',
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric',
+            })
+          : '—';
+
+        return `
+          <tr>
+            <td class="waitlist-position">${index + 1}</td>
+            <td>${escapeHtml(entry.client_name)}</td>
+            <td>${escapeHtml(entry.client_email)}</td>
+            <td>${escapeHtml(entry.provider_name)}</td>
+            <td>${escapeHtml(dateLabel)}</td>
+            <td>—</td>
+            <td>—</td>
+            <td>
+              <button type="button" class="badge badge-${priorityClass}" data-toggle-priority="${entry.id}" title="Click to toggle Normal/High priority" style="border: none; cursor: pointer;">
+                ${escapeHtml(entry.priority)}
+              </button>
+            </td>
+            <td><span class="badge badge-${statusClass}">${escapeHtml(entry.status)}</span></td>
+            <td>—</td>
+            <td>
+              <button type="button" class="btn btn-ghost btn-sm" data-toggle-priority="${entry.id}">
+                ${isHigh ? 'Set Normal' : 'Mark High'}
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    } catch (err) {
+      if (window.SlotSyncToast) {
+        SlotSyncToast.error(err.message || 'Failed to load waitlist priority queue');
+      }
+    }
+  }
+
+  async function toggleWaitlistPriority(waitlistId) {
+    try {
+      const data = await SlotSyncAPI.patch(`/api/notifications/waitlist-priority/${waitlistId}`, {});
+      const entry = data.entry;
+      if (window.SlotSyncToast) {
+        SlotSyncToast.success(`${entry.client_name} set to ${entry.priority} priority`);
+      }
+      await renderPriorityWaitlist();
+    } catch (err) {
+      if (window.SlotSyncToast) {
+        SlotSyncToast.error(err.message || 'Failed to update priority');
+      }
+    }
+  }
+
   if (notificationTypeFilter) {
     notificationTypeFilter.addEventListener('change', () => {
       renderNotifications(getCurrentFilters());
@@ -165,9 +251,23 @@
     sendRemindersBtn.addEventListener('click', handleSendReminders);
   }
 
+  if (waitlistPrioritySort) {
+    waitlistPrioritySort.addEventListener('change', renderPriorityWaitlist);
+  }
+
+  if (waitlistTableBody) {
+    waitlistTableBody.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-toggle-priority]');
+      if (!btn) return;
+      toggleWaitlistPriority(Number(btn.dataset.togglePriority));
+    });
+  }
+
   window.SlotSyncNotifications = {
     refresh: (filters) => renderNotifications(filters || getCurrentFilters()),
+    refreshWaitlistPriority: renderPriorityWaitlist,
   };
 
   renderNotifications(getCurrentFilters());
+  renderPriorityWaitlist();
 })();

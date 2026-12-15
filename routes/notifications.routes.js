@@ -279,6 +279,95 @@ router.post('/send-reminders', (req, res, next) => {
   }
 });
 
+// GET /api/notifications/waitlist-priority - List waitlist entries with priority sorting & filter
+// Query params: sort=priority|date|newest (default: priority), priority=all|High|Normal
+router.get('/waitlist-priority', (req, res, next) => {
+  try {
+    const sort = (req.query.sort || 'priority').toLowerCase();
+    const priorityFilter = req.query.priority || 'all';
+
+    if (!['priority', 'date', 'newest'].includes(sort)) {
+      throw new AppError('Invalid sort option. Use priority, date, or newest.', 400);
+    }
+    if (priorityFilter !== 'all' && !['Normal', 'High'].includes(priorityFilter)) {
+      throw new AppError('Invalid priority filter. Use all, Normal, or High.', 400);
+    }
+
+    const whereSql = priorityFilter !== 'all' ? 'WHERE w.priority = ?' : '';
+    const params = priorityFilter !== 'all' ? [priorityFilter] : [];
+
+    let orderSql = "ORDER BY CASE w.priority WHEN 'High' THEN 0 ELSE 1 END ASC, w.requested_date ASC, w.id ASC";
+    if (sort === 'date') {
+      orderSql = "ORDER BY w.requested_date ASC, CASE w.priority WHEN 'High' THEN 0 ELSE 1 END ASC, w.id ASC";
+    } else if (sort === 'newest') {
+      orderSql = 'ORDER BY w.id DESC';
+    }
+
+    const entries = db.prepare(`
+      SELECT
+        w.id,
+        w.provider_id,
+        p.name AS provider_name,
+        p.specialty AS provider_specialty,
+        w.client_name,
+        w.client_email,
+        w.requested_date,
+        w.priority,
+        w.status,
+        w.created_at
+      FROM waitlist w
+      JOIN providers p ON w.provider_id = p.id
+      ${whereSql}
+      ${orderSql}
+    `).all(...params);
+
+    res.json({ sort, priority: priorityFilter, entries });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PATCH /api/notifications/waitlist-priority/:id - Set or toggle waitlist priority (Normal / High)
+router.patch('/waitlist-priority/:id', (req, res, next) => {
+  try {
+    const id = parsePositiveInt(req.params.id, 'waitlist id');
+    const existing = db.prepare('SELECT * FROM waitlist WHERE id = ?').get(id);
+    if (!existing) {
+      throw new AppError('Waitlist entry not found', 404);
+    }
+
+    let nextPriority = req.body?.priority;
+    if (nextPriority !== undefined) {
+      if (!['Normal', 'High'].includes(nextPriority)) {
+        throw new AppError("priority must be 'Normal' or 'High'", 400);
+      }
+    } else {
+      nextPriority = existing.priority === 'High' ? 'Normal' : 'High';
+    }
+
+    db.prepare('UPDATE waitlist SET priority = ? WHERE id = ?').run(nextPriority, id);
+    const entry = db.prepare(`
+      SELECT
+        w.id,
+        w.provider_id,
+        p.name AS provider_name,
+        w.client_name,
+        w.client_email,
+        w.requested_date,
+        w.priority,
+        w.status,
+        w.created_at
+      FROM waitlist w
+      JOIN providers p ON w.provider_id = p.id
+      WHERE w.id = ?
+    `).get(id);
+
+    res.json({ entry });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.logNotification = logNotification;
 router.syncLifecycleNotifications = syncLifecycleNotifications;
 

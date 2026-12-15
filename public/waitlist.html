@@ -28,7 +28,13 @@
     <section class="panel" aria-labelledby="waitlistTitle">
       <div class="panel-header">
         <h2 class="panel-title" id="waitlistTitle">Waitlist</h2>
-        <div class="panel-actions">
+        <div class="panel-actions" style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
+          <select id="waitlistPrioritySort" class="form-select" aria-label="Sort or filter waitlist by priority" style="width: auto;">
+            <option value="priority:all">Sort: High Priority First</option>
+            <option value="priority:High">Filter: High Priority Only</option>
+            <option value="priority:Normal">Filter: Normal Priority Only</option>
+            <option value="date:all">Sort: Requested Date</option>
+          </select>
           <button type="button" class="btn btn-primary" id="addWaitlistBtn">
             <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
             Add to Waitlist
@@ -47,6 +53,7 @@
                 <th>Preferred Date</th>
                 <th>Preferred Time</th>
                 <th>Service</th>
+                <th>Priority</th>
                 <th>Status</th>
                 <th>Notes</th>
                 <th>Actions</th>
