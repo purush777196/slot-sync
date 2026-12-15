@@ -31,6 +31,34 @@ function isValidDateRange(startDate, endDate) {
   return startDate <= endDate;
 }
 
+function isValidUUID(value) {
+  return typeof value === 'string' &&
+    /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(value);
+}
+
+function isValidSortOrder(value) {
+  return typeof value === 'string' && /^(asc|desc)$/i.test(value);
+}
+
+function isValidFileExtension(filename, allowedExtensions) {
+  if (typeof filename !== 'string' || !filename.trim() || filename.startsWith('.') || !Array.isArray(allowedExtensions)) {
+    return false;
+  }
+
+  const lastPeriod = filename.lastIndexOf('.');
+  if (lastPeriod <= 0 || lastPeriod === filename.length - 1) return false;
+
+  const extension = filename.slice(lastPeriod + 1);
+  if (!/^[a-z\d]+$/i.test(extension)) return false;
+
+  const validExtensions = allowedExtensions
+    .filter(value => typeof value === 'string')
+    .map(value => value.trim().replace(/^\./, ''))
+    .filter(value => /^[a-z\d]+$/i.test(value));
+
+  return validExtensions.some(value => value.toLowerCase() === extension.toLowerCase());
+}
+
 function isValidArray(value, allowEmpty = true) {
   return Array.isArray(value) && (allowEmpty || value.length > 0);
 }
@@ -39,12 +67,49 @@ function isValidBoolean(value) {
   return typeof value === 'boolean';
 }
 
+function isValidBooleanString(value) {
+  return typeof value === 'string' && ['true', 'false'].includes(value.toLowerCase());
+}
+
 function isNonEmptyString(value) {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
 function isPositiveDecimal(value) {
   return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
+function isNegativeNumber(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value < 0;
+}
+
+function isValidCurrencyAmount(value) {
+  const amountPattern = /^\d+(?:\.\d{1,2})?$/;
+
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value <= 0) return false;
+    return Number.isInteger(value) || amountPattern.test(String(value));
+  }
+
+  return typeof value === 'string' &&
+    amountPattern.test(value) &&
+    Number(value) > 0;
+}
+
+function isValidPostalCode(value) {
+  if (typeof value === 'string') return /^[1-9]\d{5}$/.test(value);
+  return typeof value === 'number' && Number.isInteger(value) && value >= 100000 && value <= 999999;
+}
+
+function isValidJSONString(value) {
+  if (typeof value !== 'string') return false;
+
+  try {
+    JSON.parse(value);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function isValidStringLength(value, minLength, maxLength) {
@@ -68,6 +133,18 @@ function isValidTime(timeStr) {
   if (!timeStr || typeof timeStr !== 'string') return false;
   const regex = /^([01]\d|2[0-3]):([0-5]\d)$/;
   return regex.test(timeStr);
+}
+
+function isValidTimeFormat(value) {
+  return typeof value === 'string' && /^([01]\d|2[0-3]):([0-5]\d)$/.test(value);
+}
+
+function isValidTimeRange(startTime, endTime) {
+  if (!isValidTimeFormat(startTime) || !isValidTimeFormat(endTime)) return false;
+
+  const [startHour, startMinute] = startTime.split(':').map(Number);
+  const [endHour, endMinute] = endTime.split(':').map(Number);
+  return endHour > startHour || (endHour === startHour && endMinute > startMinute);
 }
 
 /**
@@ -205,12 +282,22 @@ function isPastDate(dateStr) {
 module.exports = {
   isValidDate,
   isValidDateRange,
+  isValidUUID,
+  isValidSortOrder,
+  isValidFileExtension,
   isValidArray,
   isValidBoolean,
+  isValidBooleanString,
   isNonEmptyString,
   isPositiveDecimal,
+  isNegativeNumber,
+  isValidCurrencyAmount,
+  isValidPostalCode,
+  isValidJSONString,
   isValidStringLength,
   isValidTime,
+  isValidTimeFormat,
+  isValidTimeRange,
   isValidEmail,
   isValidPhoneNumber,
   isValidUrl,
