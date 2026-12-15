@@ -117,15 +117,23 @@
       }
 
       providersTableBody.innerHTML = providersCache.map(provider => `
-        <tr>
-          <td>${provider.name}</td>
+        <tr style="${provider.active ? '' : 'opacity: 0.65;'}">
+          <td>
+            ${provider.name}
+            <span class="badge badge-${provider.active ? 'success' : 'neutral'}" style="margin-left: 0.35rem;">
+              ${provider.active ? 'Active' : 'Inactive'}
+            </span>
+          </td>
           <td>${provider.specialty}</td>
           <td>${provider.start_hour} - ${provider.end_hour}</td>
           <td>${provider.slot_duration} min</td>
           <td>${provider.appointments_today ?? 0}</td>
-          <td>
+          <td style="white-space: nowrap;">
             <button class="btn btn-ghost btn-sm" onclick="editProvider(${provider.id})" aria-label="Edit ${provider.name}">
               <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125" /></svg>
+            </button>
+            <button class="btn btn-ghost btn-sm" onclick="toggleProvider(${provider.id})" aria-label="${provider.active ? 'Deactivate' : 'Activate'} ${provider.name}">
+              ${provider.active ? 'Disable' : 'Enable'}
             </button>
           </td>
         </tr>
@@ -337,6 +345,21 @@
     slotSelect.value = String(provider.slot_duration);
 
     providerModal.classList.add('active');
+  };
+
+  window.toggleProvider = async function (providerId) {
+    try {
+      const data = await SlotSyncAPI.patch(`/api/admin/providers/${providerId}/toggle`, {});
+      const p = data.provider;
+      if (window.SlotSyncToast) {
+        SlotSyncToast.success(`${p.name} marked ${p.active ? 'Active' : 'Inactive'}`);
+      }
+      await Promise.all([renderProvidersTable(), renderKPIs()]);
+    } catch (err) {
+      if (window.SlotSyncToast) {
+        SlotSyncToast.error(err.message || 'Failed to update provider status');
+      }
+    }
   };
 
   populateProviderFormSelects();
