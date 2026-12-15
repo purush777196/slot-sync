@@ -15,14 +15,6 @@
       <p class="page-subtitle">Book appointments, view available slots, and manage your bookings</p>
     </header>
 
-    <div class="alert alert-info" id="bookingAlert" style="display: none;">
-      <svg class="alert-icon" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a9.065 9.065 0 0114.823 0 .073.073 0 01-.023.112l-3.086 2.16a1 1 0 01-.742.11v4.08a3.189 3.189 0 01-3.191 3.191H7.48a3.189 3.189 0 01-3.191-3.191V13.45a1 1 0 01.113-.888l3.087-2.16a.073.073 0 01.115-.023 9.04 9.04 0 003.809-1.733z" /><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-      <div class="alert-content">
-        <div class="alert-title" id="alertTitle"></div>
-        <div class="alert-message" id="alertMessage"></div>
-      </div>
-    </div>
-
     <section class="panel" aria-labelledby="providerSelectTitle">
       <div class="panel-header">
         <h2 class="panel-title" id="providerSelectTitle">Select a Provider</h2>
@@ -125,37 +117,15 @@
         <h2 class="panel-title" id="myBookingsTitle">My Bookings</h2>
       </div>
       <div class="panel-body">
-        <div class="form-group">
-          <label for="lookupEmail" class="form-label">Enter your email to view bookings</label>
-          <div class="flex gap-2" style="max-width: 400px;">
-            <input type="email" id="lookupEmail" class="form-input" placeholder="your@email.com">
-            <button type="button" class="btn btn-primary" id="lookupBookings">Lookup</button>
+        <form id="lookup-form">
+          <label for="lookup-query" class="form-label">Lookup Appointment</label>
+          <div class="lookup-bar">
+            <input type="search" id="lookup-query" class="form-input" placeholder="Enter booking code (e.g. SS-1001) or email...">
+            <button type="submit" id="lookup-btn" class="btn btn-primary">Find Bookings</button>
+            <button type="button" id="lookup-clear-btn" class="btn btn-secondary">Clear</button>
           </div>
-        </div>
-
-        <div class="table-container" id="bookingsTableContainer" style="display: none;">
-          <table class="table" id="bookingsTable">
-            <thead>
-              <tr>
-                <th>Provider</th>
-                <th>Specialty</th>
-                <th>Date</th>
-                <th>Time</th>
-                <th>Service</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody id="bookingsTableBody">
-            </tbody>
-          </table>
-        </div>
-
-        <div class="empty-state" id="noBookings" style="display: none;">
-          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3v11.25A2.25 2.25 0 006 16.5h2.25M3.75 3h-1.5m1.5 0h16.5m-16.5 0a2.25 2.25 0 012.25-2.25h1.5a2.25 2.25 0 012.25 2.25m-1.5 11.25V3.75A2.25 2.25 0 0022.5 1.5H24m-1.5 11.25a2.25 2.25 0 002.25-2.25v-1.5m0 0A2.25 2.25 0 0124 8.25h-1.5m-6 0h.75m.75 0H18" /></svg>
-          <p class="empty-state-title">No bookings found</p>
-          <p>Enter your email above to check for existing appointments</p>
-        </div>
+        </form>
+        <div id="lookup-results" aria-live="polite"></div>
       </div>
     </section>
   </main>

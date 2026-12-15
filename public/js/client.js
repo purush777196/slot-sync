@@ -19,20 +19,17 @@
   const serviceSelect = document.getElementById('serviceSelect');
   const clientNameInput = document.getElementById('clientName');
   const clientEmailInput = document.getElementById('clientEmail');
-  const bookingAlert = document.getElementById('bookingAlert');
-  const alertTitle = document.getElementById('alertTitle');
-  const alertMessage = document.getElementById('alertMessage');
   const submitBtn = document.getElementById('confirm-booking-btn');
   const receipt = document.getElementById('booking-receipt-modal');
   const bookingCode = document.getElementById('booking-code');
   const doneBtn = document.getElementById('receipt-done');
   let slotRequest = 0;
   const cancelBooking = document.getElementById('cancelBooking');
-  const lookupEmail = document.getElementById('lookupEmail');
-  const lookupBookings = document.getElementById('lookupBookings');
-  const bookingsTableContainer = document.getElementById('bookingsTableContainer');
-  const bookingsTableBody = document.getElementById('bookingsTableBody');
-  const noBookings = document.getElementById('noBookings');
+  const lookupForm = document.getElementById('lookup-form');
+  const lookupQuery = document.getElementById('lookup-query');
+  const lookupBtn = document.getElementById('lookup-btn');
+  const lookupResults = document.getElementById('lookup-results');
+  let lookupRequest = 0;
 
   // Filter Elements
   const providerSearchInput = document.getElementById('provider-search');
@@ -81,25 +78,6 @@
       return response;
     } catch (err) {
       throw new Error(err.message || 'Failed to load available slots');
-    }
-  }
-
-  async function fetchClientBookings(email) {
-    try {
-      const response = await window.SlotSyncAPI.get(`/api/appointments/client/${encodeURIComponent(email)}`);
-      return response.appointments || [];
-    } catch (err) {
-      if (err.status === 404) return [];
-      throw new Error(err.message || 'Failed to load bookings');
-    }
-  }
-
-  async function cancelAppointment(appointmentId) {
-    try {
-      const response = await window.SlotSyncAPI.put(`/api/appointments/${appointmentId}/cancel`);
-      return response.appointment;
-    } catch (err) {
-      throw new Error(err.message || 'Failed to cancel appointment');
     }
   }
 
@@ -297,16 +275,6 @@
     }
   }
 
-  function showAlert(type, title, message) {
-    alertTitle.textContent = title;
-    alertMessage.textContent = message;
-    bookingAlert.className = `alert alert-${type}`;
-    bookingAlert.style.display = 'flex';
-    setTimeout(() => {
-      bookingAlert.style.display = 'none';
-    }, 5000);
-  }
-
   function showReceipt(appointment) {
     bookingCode.textContent = appointment.booking_code;
     document.getElementById('receipt-provider').textContent = appointment.provider_name;
@@ -356,33 +324,32 @@
       case 'Scheduled': return 'info';
       case 'Confirmed': return 'info';
       case 'Completed': return 'success';
-      case 'Cancelled': return 'neutral';
+      case 'Cancelled': return 'danger';
       default: return 'neutral';
     }
   }
 
   function renderClientBookings(bookings) {
-    if (bookings.length === 0) {
-      bookingsTableContainer.style.display = 'none';
-      noBookings.style.display = 'block';
+    if (!bookings.length) {
+      window.SlotSyncUI.showEmpty('#lookup-results', 'No bookings found', 'Check your booking code or email and try again.');
       return;
     }
-    noBookings.style.display = 'none';
-    bookingsTableContainer.style.display = 'block';
-    bookingsTableBody.innerHTML = bookings.map(booking => `
-      <tr>
-        <td>${escapeHtml(booking.provider_name || 'Unknown')}</td>
-        <td>${escapeHtml(booking.specialty || '')}</td>
-        <td>${formatDisplayDate(booking.date)}</td>
-        <td>${formatTimeLabel(booking.time_slot)}</td>
-        <td>${escapeHtml(booking.service_name || 'General Consultation')}</td>
-        <td><span class="badge badge-${getStatusClass(booking.status)}">${escapeHtml(booking.status)}</span></td>
-        <td>
-          <button class="btn btn-ghost btn-sm" onclick="cancelBookingById(${booking.id})" ${booking.status === 'Cancelled' ? 'disabled' : ''}>
-            ${booking.status === 'Cancelled' ? 'Cancelled' : 'Cancel'}
-          </button>
-        </td>
-      </tr>
+
+    lookupResults.innerHTML = bookings.map(booking => `
+      <article class="lookup-card">
+        <header>
+          <code class="badge">${escapeHtml(booking.booking_code)}</code>
+          <span class="badge badge-${getStatusClass(booking.status)}">${escapeHtml(booking.status)}</span>
+          <span class="badge lookup-queue">Queue: ${escapeHtml(booking.queue_status)}</span>
+        </header>
+        <h3>${escapeHtml(booking.provider_name)} <span>· ${escapeHtml(booking.specialty)}</span></h3>
+        <p>${escapeHtml(booking.service_name)} · ${escapeHtml(booking.duration_minutes)} min</p>
+        <p class="lookup-time">${formatDisplayDate(booking.date)} · ${formatTimeLabel(booking.time_slot)}</p>
+        <footer class="lookup-actions" data-appointment-id="${escapeHtml(booking.id)}">
+          <button type="button" class="btn btn-secondary btn-sm" disabled>Reschedule</button>
+          <button type="button" class="btn btn-ghost btn-sm" disabled>Cancel</button>
+        </footer>
+      </article>
     `).join('');
   }
 
@@ -477,39 +444,39 @@
   cancelBooking.addEventListener('click', hideBookingForm);
 
   // My Bookings Lookup
-  lookupBookings.addEventListener('click', async () => {
-    const email = lookupEmail.value.trim().toLowerCase();
-    if (!email) {
-      showAlert('warning', 'Enter Email', 'Please enter your email address');
+  lookupForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const query = lookupQuery.value.trim();
+    if (!query) {
+      window.SlotSyncToast.warning('Enter a booking code or email address');
       return;
     }
 
-    window.SlotSyncUI.setButtonLoading(lookupBookings, true);
+    const request = ++lookupRequest;
+    const key = query.includes('@') ? 'email' : 'code';
+    window.SlotSyncUI.showLoading('#lookup-results', 'Searching for bookings...');
+    window.SlotSyncUI.setButtonLoading(lookupBtn, true, 'Searching...');
     try {
-      const bookings = await fetchClientBookings(email);
-      renderClientBookings(bookings);
+      const { appointments } = await window.SlotSyncAPI.get(
+        `/api/appointments/lookup?${key}=${encodeURIComponent(query)}`
+      );
+      if (request === lookupRequest) renderClientBookings(appointments);
     } catch (err) {
-      window.SlotSyncToast.error('Failed to load bookings: ' + err.message);
-      showAlert('error', 'Error', err.message);
+      if (request !== lookupRequest) return;
+      window.SlotSyncUI.showError('#lookup-results', err.message, () => lookupForm.requestSubmit());
+      window.SlotSyncToast.error(err.message);
     } finally {
-      window.SlotSyncUI.setButtonLoading(lookupBookings, false);
+      if (request === lookupRequest) window.SlotSyncUI.setButtonLoading(lookupBtn, false);
     }
   });
 
-  // Expose cancel function globally
-  window.cancelBookingById = async function(appointmentId) {
-    if (!confirm('Are you sure you want to cancel this appointment?')) return;
-
-    try {
-      await cancelAppointment(appointmentId);
-      window.SlotSyncToast.success('Appointment cancelled');
-      // Refresh bookings
-      lookupBookings.click();
-    } catch (err) {
-      window.SlotSyncToast.error('Failed to cancel: ' + err.message);
-      showAlert('error', 'Error', err.message);
-    }
-  };
+  document.getElementById('lookup-clear-btn').addEventListener('click', () => {
+    lookupRequest++;
+    lookupForm.reset();
+    lookupResults.replaceChildren();
+    window.SlotSyncUI.setButtonLoading(lookupBtn, false);
+    lookupQuery.focus();
+  });
 
   // ===========================
   // Initialization
