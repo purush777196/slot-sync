@@ -617,4 +617,43 @@ router.get('/audit-logs', (req, res, next) => {
   }
 });
 
+// GET /api/admin/settings - Fetch clinic settings
+router.get('/settings', (req, res, next) => {
+  try {
+    const settings = db.prepare('SELECT id, business_name, timezone, max_advance_days, updated_at FROM clinic_settings WHERE id = 1').get();
+    res.json({ settings });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PUT /api/admin/settings - Update clinic settings
+router.put('/settings', (req, res, next) => {
+  try {
+    const body = req.body || {};
+    requireFields(body, ['business_name', 'timezone', 'max_advance_days']);
+
+    if (!isNonEmptyString(body.business_name) || !isNonEmptyString(body.timezone)) {
+      throw new AppError('business_name and timezone must be non-empty strings', 400);
+    }
+
+    const maxAdvanceDays = parsePositiveInt(body.max_advance_days, 'max_advance_days');
+    if (maxAdvanceDays < 1 || maxAdvanceDays > 365) {
+      throw new AppError('max_advance_days must be between 1 and 365', 400);
+    }
+
+    db.prepare(`
+      UPDATE clinic_settings
+      SET business_name = ?, timezone = ?, max_advance_days = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE id = 1
+    `).run(body.business_name.trim(), body.timezone.trim(), maxAdvanceDays);
+
+    const settings = db.prepare('SELECT id, business_name, timezone, max_advance_days, updated_at FROM clinic_settings WHERE id = 1').get();
+    logAudit('SETTINGS_UPDATED', 'settings', 1, `Updated clinic settings: ${settings.business_name}, ${settings.timezone}, max ${settings.max_advance_days} days`);
+    res.json({ settings });
+  } catch (err) {
+    next(err);
+  }
+});
+
 module.exports = router;
