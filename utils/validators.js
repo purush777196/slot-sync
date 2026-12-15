@@ -76,6 +76,11 @@ function isValidBoolean(value) {
   return typeof value === 'boolean';
 }
 
+function isValidNumber(value, allowDecimal = true) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return false;
+  return allowDecimal || Number.isSafeInteger(value);
+}
+
 function isValidEnumValue(value, allowedValues) {
   return Array.isArray(allowedValues) &&
     allowedValues.length > 0 &&
@@ -333,6 +338,7 @@ module.exports = {
   isValidArray,
   isValidObject,
   isValidBoolean,
+  isValidNumber,
   isValidEnumValue,
   isValidBooleanString,
   isNonEmptyString,
