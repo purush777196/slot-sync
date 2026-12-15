@@ -194,6 +194,38 @@
         </div>
       </div>
     </section>
+
+    <section class="panel" aria-labelledby="auditLogTitle" style="margin-top: 1.5rem;">
+      <div class="panel-header">
+        <h2 class="panel-title" id="auditLogTitle">Recent Activity / Audit Log</h2>
+        <div class="panel-actions" style="display: flex; gap: 0.5rem; align-items: center;">
+          <select id="auditEntityFilter" class="form-select" aria-label="Filter audit logs by entity" style="width: auto;">
+            <option value="">All Entities</option>
+            <option value="provider">Providers</option>
+            <option value="service">Services</option>
+            <option value="appointment">Appointments</option>
+            <option value="settings">Settings</option>
+          </select>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="table-container">
+          <table class="table" id="auditLogsTable">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Actor</th>
+                <th>Action</th>
+                <th>Entity</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody id="auditLogsTableBody">
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   </main>
 
   <div class="modal-overlay" id="providerModal" role="dialog" aria-modal="true" aria-labelledby="providerModalTitle">
