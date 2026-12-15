@@ -36,6 +36,64 @@
       </div>
     </section>
 
+    <section class="panel" aria-labelledby="masterScheduleTitle">
+      <div class="panel-header" style="flex-wrap: wrap; gap: 12px;">
+        <div>
+          <h2 class="panel-title" id="masterScheduleTitle">Master Reception Schedule</h2>
+        </div>
+        <div class="panel-actions" style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+          <input type="text" id="scheduleSearchInput" class="form-input" placeholder="Search client or booking ref..." style="max-width: 210px;" aria-label="Search by client name or booking reference">
+          <select id="scheduleProviderFilter" class="form-select" style="max-width: 180px;" aria-label="Filter by provider">
+            <option value="">All Providers</option>
+          </select>
+          <select id="scheduleStatusFilter" class="form-select" style="max-width: 160px;" aria-label="Filter by status">
+            <option value="">All Statuses</option>
+            <option value="Confirmed">Confirmed</option>
+            <option value="Completed">Completed</option>
+            <option value="Cancelled">Cancelled</option>
+            <option value="No-Show">No-Show</option>
+          </select>
+          <button type="button" id="scheduleSortBtn" class="btn btn-secondary btn-sm" title="Toggle time sort order">Time ↑</button>
+          <button type="button" id="scheduleRefreshBtn" class="btn btn-primary btn-sm">Refresh</button>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div id="scheduleLoading" style="display: none; padding: 24px; text-align: center; color: var(--text-muted, #64748b);">
+          Loading schedule...
+        </div>
+        <div id="scheduleError" class="alert alert-danger" style="display: none; margin-bottom: 16px;">
+          <div class="alert-content" style="display: flex; justify-content: space-between; align-items: center; width: 100%; gap: 12px;">
+            <div>
+              <div class="alert-title">Failed to load schedule</div>
+              <div class="alert-message" id="scheduleErrorMessage"></div>
+            </div>
+            <button type="button" id="scheduleRetryBtn" class="btn btn-secondary btn-sm">Retry</button>
+          </div>
+        </div>
+        <div id="scheduleEmpty" style="display: none; padding: 32px; text-align: center; color: var(--text-muted, #64748b);">
+          <p style="font-weight: 600; margin-bottom: 4px;">No appointments found</p>
+          <p style="font-size: 0.875rem;">Try selecting another date or clearing your filters.</p>
+        </div>
+        <div class="table-container" id="masterScheduleContainer" style="overflow-x: auto;">
+          <table class="table" id="masterScheduleTable">
+            <thead>
+              <tr>
+                <th>Booking Reference</th>
+                <th>Client Name</th>
+                <th>Contact Email</th>
+                <th>Provider</th>
+                <th>Service</th>
+                <th>Appointment Time</th>
+                <th>Appointment Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="masterScheduleBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
     <section class="panel" aria-labelledby="multiProviderTitle">
       <div class="panel-header">
         <h2 class="panel-title" id="multiProviderTitle">Multi-Provider Daily Schedule</h2>
@@ -167,7 +225,9 @@
   </div>
 
   <script src="js/api.js"></script>
+  <script src="js/api.js"></script>
   <script src="js/mock-data.js"></script>
+  <script src="js/reception.js"></script>
   <script>
     // Reception & Queue Desk Logic
     let selectedDate = null;
