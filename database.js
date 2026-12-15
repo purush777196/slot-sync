@@ -104,6 +104,24 @@ function seedCoreData() {
     )
   `);
 
+  // Create audit_logs table for admin & status change history
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      actor TEXT NOT NULL DEFAULT 'Admin',
+      action TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_id INTEGER,
+      details TEXT NOT NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at
+    ON audit_logs(created_at DESC)
+  `);
+
   // Indexes for common queries
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_blocked_provider_date
