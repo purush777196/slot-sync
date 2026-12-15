@@ -182,13 +182,17 @@ router.patch('/:id/schedule', (req, res, next) => {
 router.get('/appointments', (req, res, next) => {
   try {
     const providerId = parsePositiveInt(req.query.providerId, 'providerId');
-    const { date = '', status = '' } = req.query;
+    const { date = '', status = '', queueStatus = 'all', search = '' } = req.query;
     if (date !== '' && !isValidDate(date)) {
       throw new AppError('Invalid date (YYYY-MM-DD)', 400);
     }
     if (!['', 'all', 'Confirmed', 'Completed', 'Cancelled'].includes(status)) {
       throw new AppError('Invalid appointment status', 400);
     }
+    if (!['all', 'Expected', 'Waiting', 'In-Session', 'Completed'].includes(queueStatus)) {
+      throw new AppError('Invalid queue status', 400);
+    }
+    if (typeof search !== 'string') throw new AppError('Search must be a string', 400);
 
     const provider = db.prepare(
       `SELECT id, name, specialty, start_hour, end_hour, slot_duration, buffer_minutes
@@ -205,6 +209,18 @@ router.get('/appointments', (req, res, next) => {
     if (status && status !== 'all') {
       filters.push('a.status = ?');
       params.push(status);
+    }
+    if (queueStatus !== 'all') {
+      filters.push('a.queue_status = ?');
+      params.push(queueStatus);
+    }
+    if (search.trim()) {
+      // Treat LIKE wildcards as literal characters in names and email addresses.
+      const term = search.trim().replace(/[!%_]/g, '!$&');
+      filters.push(`(a.client_name LIKE '%' || ? || '%' ESCAPE '!' COLLATE NOCASE
+                  OR a.client_email LIKE '%' || ? || '%' ESCAPE '!' COLLATE NOCASE
+                  OR a.booking_code LIKE '%' || ? || '%' ESCAPE '!' COLLATE NOCASE)`);
+      params.push(term, term, term);
     }
 
     const appointments = db.prepare(
