@@ -67,6 +67,19 @@
     <section class="panel" aria-labelledby="reminderTitle">
       <div class="panel-header">
         <h2 class="panel-title" id="reminderTitle">Reminder Outbox Log</h2>
+        <div class="panel-actions" style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
+          <select id="notificationTypeFilter" class="form-select" aria-label="Filter notifications by type" style="width: auto;">
+            <option value="all">All Types</option>
+            <option value="Confirmation">Confirmation</option>
+            <option value="Reminder">Reminder</option>
+            <option value="Cancellation">Cancellation</option>
+            <option value="Waitlist">Waitlist</option>
+          </select>
+          <button type="button" class="btn btn-primary" id="sendRemindersBtn">
+            <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75v.75a8.967 8.967 0 01-1.109 7.322 23.847 23.847 0 005.454 1.31M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+            Send 24h Reminders
+          </button>
+        </div>
       </div>
       <div class="panel-body">
         <div class="notification-log" id="notificationLog">

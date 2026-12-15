@@ -3,6 +3,8 @@
 
   const notificationLog = document.getElementById('notificationLog');
   const emptyNotifications = document.getElementById('emptyNotifications');
+  const notificationTypeFilter = document.getElementById('notificationTypeFilter');
+  const sendRemindersBtn = document.getElementById('sendRemindersBtn');
 
   function escapeHtml(text) {
     const div = document.createElement('div');
@@ -116,9 +118,56 @@
     }
   }
 
+  function getCurrentFilters() {
+    return {
+      type: notificationTypeFilter ? notificationTypeFilter.value : 'all',
+    };
+  }
+
+  async function handleSendReminders() {
+    if (!sendRemindersBtn) return;
+    if (window.SlotSyncUI) {
+      SlotSyncUI.setButtonLoading(sendRemindersBtn, true, 'Sending...');
+    }
+
+    try {
+      const result = await SlotSyncAPI.post('/api/notifications/send-reminders', {});
+      const sent = result.sentCount || 0;
+      const skipped = result.skippedExisting || 0;
+
+      if (window.SlotSyncToast) {
+        if (sent > 0) {
+          SlotSyncToast.success(`Sent ${sent} 24h reminder${sent === 1 ? '' : 's'}${skipped ? ` (${skipped} already sent)` : ''}`);
+        } else {
+          SlotSyncToast.info(skipped > 0 ? 'All upcoming 24h appointments were already reminded' : 'No upcoming confirmed appointments in the next 24h');
+        }
+      }
+
+      await renderNotifications(getCurrentFilters());
+    } catch (err) {
+      if (window.SlotSyncToast) {
+        SlotSyncToast.error(err.message || 'Failed to send 24h reminders');
+      }
+    } finally {
+      if (window.SlotSyncUI) {
+        SlotSyncUI.setButtonLoading(sendRemindersBtn, false);
+      }
+    }
+  }
+
+  if (notificationTypeFilter) {
+    notificationTypeFilter.addEventListener('change', () => {
+      renderNotifications(getCurrentFilters());
+    });
+  }
+
+  if (sendRemindersBtn) {
+    sendRemindersBtn.addEventListener('click', handleSendReminders);
+  }
+
   window.SlotSyncNotifications = {
-    refresh: renderNotifications,
+    refresh: (filters) => renderNotifications(filters || getCurrentFilters()),
   };
 
-  renderNotifications();
+  renderNotifications(getCurrentFilters());
 })();
