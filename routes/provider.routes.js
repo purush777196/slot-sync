@@ -45,6 +45,50 @@ router.get('/appointments', (req, res, next) => {
   }
 });
 
+const updateStatus = db.transaction((id, status, notes, reason) => {
+  const appointment = db.prepare('SELECT * FROM appointments WHERE id = ?').get(id);
+  if (!appointment) throw new AppError('Appointment not found', 404);
+  if (appointment.status !== 'Confirmed') {
+    throw new AppError(`Cannot update an appointment that is already ${appointment.status}`, 400);
+  }
+
+  // Cancellation has no matching queue state, so retain the last valid one.
+  const queueStatus = status === 'Completed' ? 'Completed' : appointment.queue_status;
+  const updatedNotes = [appointment.notes, notes, reason].filter(Boolean).join('\n');
+  db.prepare('UPDATE appointments SET status = ?, queue_status = ?, notes = ? WHERE id = ?')
+    .run(status, queueStatus, updatedNotes, id);
+
+  if (status === 'Cancelled') {
+    const message = `Appointment ${appointment.booking_code} on ${appointment.date} at ${appointment.time_slot} was cancelled by the provider.`;
+    db.prepare(
+      `INSERT INTO notifications (appointment_id, recipient, type, message, status)
+       VALUES (?, ?, 'Cancellation', ?, 'Sent')`
+    ).run(id, appointment.client_email, message);
+  }
+
+  return db.prepare(
+    `SELECT a.*, s.name AS service_name FROM appointments a
+     LEFT JOIN services s ON s.id = a.service_id WHERE a.id = ?`
+  ).get(id);
+});
+
+router.patch('/appointments/:id/status', (req, res, next) => {
+  try {
+    const id = parsePositiveInt(req.params.id, 'appointment id');
+    const { status, notes = '', reason = '' } = req.body ?? {};
+    if (status !== 'Completed' && status !== 'Cancelled') {
+      throw new AppError("Status must be 'Completed' or 'Cancelled'", 400);
+    }
+    if (typeof notes !== 'string' || typeof reason !== 'string') {
+      throw new AppError('Notes and reason must be text', 400);
+    }
+    const appointment = updateStatus.immediate(id, status, notes.trim(), reason.trim());
+    res.json({ message: `Appointment marked as ${status}`, appointment });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // GET /api/provider/:id/schedule?date=YYYY-MM-DD
 router.get('/:id/schedule', (req, res, next) => {
   try {
