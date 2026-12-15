@@ -5,6 +5,48 @@ const { AppError } = require('../middleware/errorHandler');
 const { isValidDate, isValidTime, parsePositiveInt, requireFields } = require('../utils/validators');
 const { timeToMinutes, generateSlots } = require('../utils/slotEngine');
 
+router.get('/:id/week-summary', (req, res, next) => {
+  try {
+    const providerId = parsePositiveInt(req.params.id, 'provider id');
+    const { startDate = db.prepare("SELECT date('now', 'localtime')").pluck().get() } = req.query;
+    if (!isValidDate(startDate) || startDate > '9999-12-25') {
+      throw new AppError('Invalid start date for a seven-day period', 400);
+    }
+    if (!db.prepare('SELECT 1 FROM providers WHERE id = ?').get(providerId)) {
+      throw new AppError('Provider not found', 404);
+    }
+
+    // Advance calendar dates in UTC so daylight-saving changes cannot skip a day.
+    const cursor = new Date(startDate + 'T00:00:00Z');
+    const dates = Array.from({ length: 7 }, () => {
+      const date = cursor.toISOString().slice(0, 10);
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+      return date;
+    });
+    const endDate = dates[6];
+    const bookings = db.prepare(
+      `SELECT date, COUNT(*) AS booking_count FROM appointments
+       WHERE provider_id = ? AND date BETWEEN ? AND ? AND status != 'Cancelled'
+       GROUP BY date`
+    ).all(providerId, startDate, endDate);
+    const blocks = db.prepare(
+      'SELECT date, reason FROM blocked_slots WHERE provider_id = ? AND date BETWEEN ? AND ?'
+    ).all(providerId, startDate, endDate);
+
+    const counts = new Map(bookings.map(row => [row.date, row.booking_count]));
+    const reasons = new Map(blocks.map(row => [row.date, row.reason]));
+    const days = dates.map(date => ({
+      date,
+      bookingCount: counts.get(date) ?? 0,
+      isBlocked: reasons.has(date),
+      blockReason: reasons.get(date) ?? null
+    }));
+    res.json({ providerId, startDate, days });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/:id/stats', (req, res, next) => {
   try {
     const providerId = parsePositiveInt(req.params.id, 'provider id');
