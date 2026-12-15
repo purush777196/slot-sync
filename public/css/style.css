@@ -677,6 +677,72 @@ body {
 }
 
 /* Modal */
+.lookup-bar,
+.lookup-card header,
+.lookup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .625rem;
+}
+
+.lookup-bar input {
+  flex: 1 1 24rem;
+  min-width: 0;
+}
+
+#lookup-results:not(:empty) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: 1rem;
+  margin-top: 1.25rem;
+}
+
+.lookup-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 1.125rem;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+  font-size: .9rem;
+}
+
+.lookup-card code {
+  background: var(--bg);
+  font: 700 1rem ui-monospace, monospace;
+  letter-spacing: .04em;
+}
+
+.lookup-card .badge-info { color: color-mix(in srgb, var(--primary), var(--text) 45%); }
+.lookup-card .badge-success { color: color-mix(in srgb, var(--success), var(--text) 45%); }
+.lookup-card .badge-danger { color: color-mix(in srgb, var(--danger), var(--text) 45%); }
+
+.lookup-queue {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.lookup-card h3 {
+  margin: 1rem 0 .25rem;
+  font-size: 1rem;
+}
+
+.lookup-card h3 span {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.lookup-time {
+  margin-top: .5rem;
+  font-weight: 600;
+}
+
+.lookup-actions {
+  border-top: 1px solid var(--border);
+  margin-top: 1rem;
+  padding-top: .75rem;
+}
+
 #booking-summary,
 #booking-receipt-modal .receipt-code {
   padding: 1rem;
