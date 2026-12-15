@@ -6,7 +6,7 @@
   <title>Client Portal - SlotSync</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body class="client-portal">
   <script src="js/nav.js"></script>
 
   <main class="main-container">
@@ -21,18 +21,18 @@
         <span class="badge badge-info" id="providerCount">Showing 0 providers</span>
       </div>
       <div class="panel-body">
-        <div class="provider-filters" style="display: flex; gap: 0.75rem; margin-bottom: 1rem; flex-wrap: wrap; align-items: center;">
-          <div class="form-group" style="flex: 1; min-width: 200px; margin: 0;">
+        <div class="provider-filters">
+          <div class="form-group">
             <label for="provider-search" class="form-label" style="margin-bottom: 0.25rem;">Search</label>
             <input type="text" id="provider-search" class="form-input" placeholder="Search provider or specialty..." aria-label="Search providers by name or specialty">
           </div>
-          <div class="form-group" style="min-width: 180px; margin: 0;">
+          <div class="form-group">
             <label for="specialty-filter" class="form-label" style="margin-bottom: 0.25rem;">Specialty</label>
             <select id="specialty-filter" class="form-select" aria-label="Filter by specialty">
               <option value="">All Specialties</option>
             </select>
           </div>
-          <button type="button" id="clear-provider-filters" class="btn btn-secondary" style="align-self: flex-end; height: fit-content; margin-top: 1.5rem;" aria-label="Clear all filters">Clear Filters</button>
+          <button type="button" id="clear-provider-filters" class="btn btn-secondary" aria-label="Clear all filters">Clear Filters</button>
         </div>
         <div class="provider-selector" id="providerSelector" role="group" aria-label="Choose a provider">
         </div>
@@ -46,7 +46,7 @@
       <div class="panel-body">
         <div class="date-picker">
           <label for="datePicker">Date:</label>
-          <input type="date" id="datePicker" class="form-input" style="max-width: 200px;">
+          <input type="date" id="datePicker" class="form-input" aria-label="Appointment date">
         </div>
       </div>
     </section>
@@ -54,10 +54,10 @@
     <section class="panel" aria-labelledby="slotsTitle">
       <div class="panel-header">
         <h2 class="panel-title" id="slotsTitle">Available Slots</h2>
-        <span class="badge badge-info" id="slotCount">0 slots available</span>
+        <span class="badge badge-info" id="slotCount" aria-live="polite">0 slots available</span>
       </div>
       <div class="panel-body">
-        <div class="slot-grid" id="slotGrid" role="listbox" aria-label="Available time slots">
+        <div class="slot-grid" id="slotGrid" role="group" aria-label="Available time slots">
           <div class="empty-state" id="emptySlots">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" /></svg>
             <p class="empty-state-title">Select a provider and date</p>
@@ -139,7 +139,7 @@
   </main>
 
   <div class="modal-overlay" id="join-waitlist-modal" role="dialog" aria-modal="true"
-       aria-labelledby="waitlist-title" aria-describedby="waitlist-summary">
+       aria-label="Join Waitlist" aria-describedby="waitlist-summary">
     <form class="modal" id="waitlist-form">
       <div class="modal-header">
         <h2 class="modal-title" id="waitlist-title">Join Waitlist</h2>
@@ -152,8 +152,8 @@
         <input type="hidden" name="provider_id">
         <input type="hidden" name="requested_date">
         <div class="form-group">
-          <label class="form-label" for="waitlist-name">Full name</label>
-          <input class="form-input" id="waitlist-name" name="client_name" autocomplete="name" required>
+          <label class="form-label" for="waitlist-name-input">Full name</label>
+          <input class="form-input" id="waitlist-name-input" name="client_name" autocomplete="name" required>
         </div>
         <div class="form-group">
           <label class="form-label" for="waitlist-email">Email</label>
@@ -173,7 +173,7 @@
   </div>
 
   <div class="modal-overlay" id="reschedule-booking-modal" role="dialog" aria-modal="true"
-       aria-labelledby="reschedule-title" aria-describedby="reschedule-summary">
+       aria-label="Reschedule appointment" aria-describedby="reschedule-summary">
     <div class="modal">
       <div class="modal-header">
         <h2 class="modal-title" id="reschedule-title">Reschedule appointment</h2>
@@ -199,7 +199,7 @@
   </div>
 
   <div class="modal-overlay" id="cancel-booking-modal" role="dialog" aria-modal="true"
-       aria-labelledby="cancel-title" aria-describedby="cancel-summary">
+       aria-label="Cancel appointment?" aria-describedby="cancel-summary">
     <div class="modal">
       <div class="modal-header">
         <h2 class="modal-title" id="cancel-title">Cancel appointment?</h2>
@@ -220,7 +220,7 @@
     </div>
   </div>
 
-  <div class="modal-overlay" id="booking-receipt-modal" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
+  <div class="modal-overlay" id="booking-receipt-modal" role="dialog" aria-modal="true" aria-label="Appointment confirmed">
     <div class="modal">
       <div class="modal-header">
         <h2 class="modal-title" id="receipt-title"><span class="receipt-brand">SlotSync</span>Appointment confirmed</h2>
