@@ -130,6 +130,28 @@
     </section>
   </main>
 
+  <div class="modal-overlay" id="cancel-booking-modal" role="dialog" aria-modal="true"
+       aria-labelledby="cancel-title" aria-describedby="cancel-summary">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 class="modal-title" id="cancel-title">Cancel appointment?</h2>
+      </div>
+      <div class="modal-body">
+        <div id="cancel-summary">
+          <code id="cancel-code"></code>
+          <strong id="cancel-provider"></strong>
+          <p id="cancel-time"></p>
+        </div>
+        <label for="cancel-reason-input" class="form-label">Reason (optional)</label>
+        <textarea id="cancel-reason-input" class="form-textarea" rows="3" placeholder="Optional cancellation reason..."></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="keep-appointment-btn">Keep Appointment</button>
+        <button type="button" class="btn btn-danger" id="confirm-cancel-btn">Confirm Cancel</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-overlay" id="booking-receipt-modal" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
     <div class="modal">
       <div class="modal-header">

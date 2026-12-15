@@ -30,6 +30,10 @@
   const lookupBtn = document.getElementById('lookup-btn');
   const lookupResults = document.getElementById('lookup-results');
   let lookupRequest = 0;
+  const cancelModal = document.getElementById('cancel-booking-modal');
+  const reasonInput = document.getElementById('cancel-reason-input');
+  const keepBtn = document.getElementById('keep-appointment-btn');
+  const confirmBtn = document.getElementById('confirm-cancel-btn');
 
   // Filter Elements
   const providerSearchInput = document.getElementById('provider-search');
@@ -329,7 +333,7 @@
     }
   }
 
-  function renderClientBookings(bookings) {
+  function renderClientBookings(bookings, query) {
     if (!bookings.length) {
       window.SlotSyncUI.showEmpty('#lookup-results', 'No bookings found', 'Check your booking code or email and try again.');
       return;
@@ -347,10 +351,62 @@
         <p class="lookup-time">${formatDisplayDate(booking.date)} · ${formatTimeLabel(booking.time_slot)}</p>
         <footer class="lookup-actions" data-appointment-id="${escapeHtml(booking.id)}">
           <button type="button" class="btn btn-secondary btn-sm" disabled>Reschedule</button>
-          <button type="button" class="btn btn-ghost btn-sm" disabled>Cancel</button>
+          ${booking.status === 'Confirmed' ? '<button type="button" class="btn btn-sm cancel-action">Cancel</button>' : ''}
         </footer>
       </article>
     `).join('');
+
+    lookupResults.querySelectorAll('.lookup-card').forEach((card, index) => {
+      const button = card.querySelector('.cancel-action');
+      button?.addEventListener('click', () => {
+        const booking = bookings[index];
+        cancelModal.dataset.appointmentId = booking.id;
+        document.getElementById('cancel-code').textContent = booking.booking_code;
+        document.getElementById('cancel-provider').textContent = booking.provider_name;
+        document.getElementById('cancel-time').textContent =
+          `${formatDisplayDate(booking.date)} · ${formatTimeLabel(booking.time_slot)}`;
+        reasonInput.value = '';
+        cancelModal.classList.add('active');
+        document.querySelector('main').inert = true;
+        keepBtn.focus();
+        keepBtn.onclick = () => closeCancelModal(button);
+        confirmBtn.onclick = () => cancelAppointment(query);
+      });
+    });
+  }
+
+  function closeCancelModal(focusTarget) {
+    cancelModal.classList.remove('active');
+    document.querySelector('main').inert = false;
+    delete cancelModal.dataset.appointmentId;
+    keepBtn.onclick = confirmBtn.onclick = null;
+    focusTarget.focus();
+  }
+
+  cancelModal.addEventListener('keydown', event => {
+    if (event.key === 'Escape') keepBtn.click();
+  });
+
+  async function cancelAppointment(query) {
+    const id = cancelModal.dataset.appointmentId;
+    const reason = reasonInput.value.trim();
+    window.SlotSyncUI.setButtonLoading(confirmBtn, true, 'Cancelling...');
+    keepBtn.disabled = true;
+    try {
+      const { appointment } = await window.SlotSyncAPI.patch(`/api/appointments/${id}/cancel`, { reason });
+      closeCancelModal(lookupQuery);
+      window.SlotSyncToast.success('Appointment cancelled');
+      lookupQuery.value = query;
+      lookupForm.requestSubmit();
+      if (appointment.provider_id === selectedProviderId && appointment.date === selectedDate) {
+        loadSlotsForDate(selectedTimeSlot);
+      }
+    } catch (err) {
+      window.SlotSyncToast.error(err.message);
+    } finally {
+      keepBtn.disabled = false;
+      window.SlotSyncUI.setButtonLoading(confirmBtn, false);
+    }
   }
 
   // ===========================
@@ -460,7 +516,7 @@
       const { appointments } = await window.SlotSyncAPI.get(
         `/api/appointments/lookup?${key}=${encodeURIComponent(query)}`
       );
-      if (request === lookupRequest) renderClientBookings(appointments);
+      if (request === lookupRequest) renderClientBookings(appointments, query);
     } catch (err) {
       if (request !== lookupRequest) return;
       window.SlotSyncUI.showError('#lookup-results', err.message, () => lookupForm.requestSubmit());

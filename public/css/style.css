@@ -743,6 +743,43 @@ body {
   padding-top: .75rem;
 }
 
+.lookup-actions .cancel-action {
+  background: var(--danger-light);
+  color: color-mix(in srgb, var(--danger), var(--text) 45%);
+}
+
+#cancel-summary {
+  display: grid;
+  gap: .25rem;
+  padding: 1rem;
+  margin-bottom: 1.25rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+
+#cancel-code {
+  font-size: 1rem;
+  letter-spacing: .05em;
+  color: var(--text-muted);
+}
+
+#cancel-booking-modal .modal-footer {
+  flex-wrap: wrap;
+}
+
+#confirm-cancel-btn {
+  background: #b91c1c;
+  border: 1px solid var(--danger);
+}
+
+#confirm-cancel-btn:hover,
+.lookup-actions .cancel-action:hover {
+  background: #991b1b;
+  color: white;
+}
+
 #booking-summary,
 #booking-receipt-modal .receipt-code {
   padding: 1rem;
