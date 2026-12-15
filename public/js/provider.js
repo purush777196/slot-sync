@@ -61,7 +61,65 @@
     }
   }
 
+  const weekStrip = document.getElementById('provider-week-strip');
+  const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
+  let weekRequest = 0;
+  let weekStart = today;
+
+  function highlightDay() {
+    for (const button of weekStrip.querySelectorAll('.agenda-day')) {
+      const active = button.value === dateFilter.value;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+      if (active && weekStrip.scrollWidth > weekStrip.clientWidth) {
+        weekStrip.scrollLeft = button.offsetLeft - (weekStrip.clientWidth - button.offsetWidth) / 2;
+      }
+    }
+  }
+
+  function renderWeek(days) {
+    const focusedDate = weekStrip.contains(document.activeElement) ? document.activeElement.value : null;
+    weekStrip.replaceChildren(...days.map(day => {
+      const date = new Date(day.date + 'T00:00:00');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'agenda-day';
+      button.value = day.date;
+      button.textContent = `${weekday.format(date)} ${date.getDate()}`;
+      const badge = document.createElement('span');
+      badge.textContent = day.bookingCount ? `${day.bookingCount} booked` : 'Open';
+      if (day.isBlocked) {
+        button.classList.add('is-blocked');
+        button.title = day.blockReason || 'Provider unavailable';
+        badge.textContent = day.bookingCount ? `Blocked · ${day.bookingCount} booked` : 'Blocked';
+      }
+      button.setAttribute('aria-label', [formatDisplayDate(day.date), badge.textContent, button.title].filter(Boolean).join(', '));
+      button.append(badge);
+      button.addEventListener('click', () => setDate(day.date));
+      return button;
+    }));
+    highlightDay();
+    if (focusedDate) weekStrip.querySelector(`button[value="${focusedDate}"]`)?.focus();
+  }
+
+  async function loadWeek() {
+    if (!selectedProviderId) return;
+    const request = ++weekRequest;
+    weekStrip.setAttribute('aria-busy', 'true');
+    try {
+      const { days } = await window.SlotSyncAPI.get(
+        `/api/provider/${selectedProviderId}/week-summary?startDate=${weekStart}`
+      );
+      if (request === weekRequest) renderWeek(days);
+    } catch (err) {
+      if (request === weekRequest) window.SlotSyncUI.showError(weekStrip, err.message, loadWeek);
+    } finally {
+      if (request === weekRequest) weekStrip.removeAttribute('aria-busy');
+    }
+  }
+
   function refreshDashboard() {
+    loadWeek();
     loadStats();
     return loadSchedule();
   }
@@ -158,6 +216,7 @@
   }
 
   function selectProvider() {
+    weekStrip.replaceChildren();
     selectedProviderId = Number(selector.value);
     const provider = providers.find(p => p.id === selectedProviderId);
     showProfile(provider);
@@ -186,11 +245,20 @@
 
   function setDate(date) {
     dateFilter.value = date;
-    refreshDashboard();
+    const target = date || today;
+    if (!date || target < weekStart || target > shiftDate(weekStart, 6)) {
+      weekStart = target;
+      weekStrip.replaceChildren();
+      loadWeek();
+    }
+    highlightDay();
+    loadStats();
+    loadSchedule();
   }
 
+  window.addEventListener('focus', loadWeek);
   selector.addEventListener('change', selectProvider);
-  dateFilter.addEventListener('change', refreshDashboard);
+  dateFilter.addEventListener('change', () => setDate(dateFilter.value));
   statusFilter.addEventListener('change', loadSchedule);
   document.getElementById('provider-all-dates-btn').addEventListener('click', () => setDate(''));
   document.getElementById('todayAgendaDay').addEventListener('click', () => setDate(today));
@@ -326,6 +394,7 @@
       reason: timeOffForm.querySelector('#timeOffReason').value || 'Time Off'
     };
     timeOffData.push(newTimeOff);
+    loadWeek();
     showProviderAlert('info', 'Local time-off preview', `Time-off added for ${formatDisplayDate(newTimeOff.date)}`);
     timeOffForm.reset();
     timeOffForm.querySelector('#timeOffDate').value = today;
