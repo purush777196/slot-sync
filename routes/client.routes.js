@@ -428,6 +428,75 @@ router.get('/appointments/:id', (req, res, next) => {
   }
 });
 
+const rescheduleAppointment = db.transaction((id, date, timeSlot) => {
+  const appointment = db.prepare(
+    `SELECT a.*, p.name AS provider_name, s.name AS service_name,
+            COALESCE(s.duration_minutes, p.slot_duration) AS duration
+     FROM appointments a
+     JOIN providers p ON p.id = a.provider_id
+     LEFT JOIN services s ON s.id = a.service_id
+     WHERE a.id = ?`
+  ).get(id);
+
+  if (!appointment) throw new AppError('Appointment not found', 404);
+  if (appointment.status !== 'Confirmed') {
+    throw new AppError('Only confirmed appointments can be rescheduled', 400);
+  }
+  if (appointment.date === date && appointment.time_slot === timeSlot) {
+    throw new AppError('Appointment is already scheduled for that date and time', 400);
+  }
+
+  const blocked = db.prepare('SELECT 1 FROM blocked_slots WHERE provider_id = ? AND date = ?')
+    .get(appointment.provider_id, date);
+  if (blocked) throw new AppError('Provider is unavailable on the selected date', 409);
+
+  const bookings = db.prepare(
+    `SELECT a.time_slot, COALESCE(s.duration_minutes, p.slot_duration) AS duration
+     FROM appointments a
+     JOIN providers p ON p.id = a.provider_id
+     LEFT JOIN services s ON s.id = a.service_id
+     WHERE a.provider_id = ? AND a.date = ? AND a.status != 'Cancelled' AND a.id != ?`
+  ).all(appointment.provider_id, date, id);
+
+  const start = timeToMinutes(timeSlot);
+  const end = start + appointment.duration;
+  const conflict = bookings.some(booking => {
+    const bookedStart = timeToMinutes(booking.time_slot);
+    return slotsOverlap(start, end, bookedStart, bookedStart + booking.duration);
+  });
+  if (conflict) throw new AppError('The selected time slot is already booked', 409);
+
+  const updated = db.prepare(
+    `UPDATE appointments SET date = ?, time_slot = ?, queue_status = 'Expected'
+     WHERE id = ? RETURNING *`
+  ).get(date, timeSlot, id);
+
+  const message = `Appointment ${appointment.booking_code} was rescheduled to ${date} at ${timeSlot}.`;
+  db.prepare(
+    `INSERT INTO notifications (appointment_id, recipient, type, message, status)
+     VALUES (?, ?, 'Confirmation', ?, 'Sent')`
+  ).run(id, appointment.client_email, message);
+
+  return { ...updated, provider_name: appointment.provider_name, service_name: appointment.service_name };
+});
+
+router.patch('/appointments/:id/reschedule', (req, res, next) => {
+  try {
+    const id = parsePositiveInt(req.params.id, 'appointment id');
+    const body = req.body ?? {};
+    requireFields(body, ['date', 'time_slot']);
+    const { date, time_slot } = body;
+    if (!isValidDate(date)) throw new AppError('Invalid date format', 400);
+    if (isPastDate(date)) throw new AppError('Cannot reschedule to a past date', 400);
+    if (!isValidTime(time_slot)) throw new AppError('Invalid time format', 400);
+
+    const appointment = rescheduleAppointment.immediate(id, date, time_slot);
+    res.json({ message: 'Appointment rescheduled', appointment });
+  } catch (err) {
+    next(err);
+  }
+});
+
 const cancelAppointment = db.transaction((id, reason) => {
   const appointment = db.prepare('SELECT * FROM appointments WHERE id = ?').get(id);
   if (!appointment) throw new AppError('Appointment not found', 404);
