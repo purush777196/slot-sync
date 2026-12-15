@@ -17,6 +17,9 @@
   const exportProvidersBtn = document.getElementById('exportProvidersBtn');
   const exportServicesBtn = document.getElementById('exportServicesBtn');
 
+  let providersCache = [];
+  let editingProviderId = null;
+
   function showAdminAlert(type, title, message) {
     adminAlertTitle.textContent = title;
     adminAlertMessage.textContent = message;
@@ -107,13 +110,13 @@
   async function renderProvidersTable() {
     try {
       const data = await SlotSyncAPI.get('/api/admin/providers');
-      const providers = data.providers || [];
-      if (providers.length === 0) {
+      providersCache = data.providers || [];
+      if (providersCache.length === 0) {
         providersTableBody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);">No providers found</td></tr>';
         return;
       }
 
-      providersTableBody.innerHTML = providers.map(provider => `
+      providersTableBody.innerHTML = providersCache.map(provider => `
         <tr>
           <td>${provider.name}</td>
           <td>${provider.specialty}</td>
@@ -162,7 +165,19 @@
     }
   }
 
+  function ensureHourOption(selectEl, value) {
+    if (!value) return;
+    const exists = Array.from(selectEl.options).some(opt => opt.value === value);
+    if (!exists) {
+      const opt = document.createElement('option');
+      opt.value = value;
+      opt.textContent = value;
+      selectEl.appendChild(opt);
+    }
+  }
+
   function openProviderModal() {
+    editingProviderId = null;
     providerForm.reset();
     document.getElementById('providerModalTitle').textContent = 'Add Provider';
     saveProviderBtn.textContent = 'Add Provider';
@@ -170,6 +185,7 @@
   }
 
   function closeProviderModalFn() {
+    editingProviderId = null;
     providerModal.classList.remove('active');
   }
 
@@ -190,32 +206,39 @@
       return;
     }
 
+    const isEdit = editingProviderId !== null;
     if (window.SlotSyncUI) {
-      SlotSyncUI.setButtonLoading(saveProviderBtn, true, 'Saving...');
+      SlotSyncUI.setButtonLoading(saveProviderBtn, true, isEdit ? 'Updating...' : 'Saving...');
     }
 
     try {
-      await SlotSyncAPI.post('/api/admin/providers', {
+      const payload = {
         name,
         specialty,
         start_hour: startHour,
         end_hour: endHour,
         slot_duration: slotDuration,
-      });
+      };
+
+      if (isEdit) {
+        await SlotSyncAPI.put(`/api/admin/providers/${editingProviderId}`, payload);
+      } else {
+        await SlotSyncAPI.post('/api/admin/providers', payload);
+      }
 
       if (window.SlotSyncToast) {
-        SlotSyncToast.success(`${name} has been added`);
+        SlotSyncToast.success(isEdit ? `${name} updated` : `${name} has been added`);
       } else {
-        showAdminAlert('success', 'Provider Added', `${name} has been added as a ${specialty} provider`);
+        showAdminAlert('success', isEdit ? 'Provider Updated' : 'Provider Added', `${name} saved successfully`);
       }
 
       closeProviderModalFn();
       await Promise.all([renderProvidersTable(), renderKPIs()]);
     } catch (err) {
       if (window.SlotSyncToast) {
-        SlotSyncToast.error(err.message || 'Failed to add provider');
+        SlotSyncToast.error(err.message || 'Failed to save provider');
       }
-      showAdminAlert('warning', 'Error', err.message || 'Failed to add provider');
+      showAdminAlert('warning', 'Error', err.message || 'Failed to save provider');
     } finally {
       if (window.SlotSyncUI) {
         SlotSyncUI.setButtonLoading(saveProviderBtn, false);
@@ -291,8 +314,29 @@
     exportToCSV(exportData, 'services.csv');
   });
 
-  window.editProvider = function () {
-    showAdminAlert('info', 'Coming Soon', 'Provider editing will be available in a future update');
+  window.editProvider = function (providerId) {
+    const provider = providersCache.find(p => p.id === providerId);
+    if (!provider) return;
+
+    editingProviderId = provider.id;
+    document.getElementById('providerModalTitle').textContent = 'Edit Provider';
+    saveProviderBtn.textContent = 'Save Changes';
+
+    document.getElementById('providerName').value = provider.name;
+    document.getElementById('providerSpecialty').value = provider.specialty;
+
+    const startSelect = document.getElementById('providerStartHour');
+    const endSelect = document.getElementById('providerEndHour');
+    ensureHourOption(startSelect, provider.start_hour);
+    ensureHourOption(endSelect, provider.end_hour);
+    startSelect.value = provider.start_hour;
+    endSelect.value = provider.end_hour;
+
+    const slotSelect = document.getElementById('providerSlotDuration');
+    ensureHourOption(slotSelect, String(provider.slot_duration));
+    slotSelect.value = String(provider.slot_duration);
+
+    providerModal.classList.add('active');
   };
 
   populateProviderFormSelects();

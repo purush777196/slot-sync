@@ -179,49 +179,91 @@ router.get('/providers', (req, res, next) => {
   }
 });
 
+function validateProviderInput(body, defaultBuffer = 10) {
+  requireFields(body, ['name', 'specialty', 'start_hour', 'end_hour', 'slot_duration']);
+
+  if (!isNonEmptyString(body.name) || !isNonEmptyString(body.specialty)) {
+    throw new AppError('Provider name and specialty must be non-empty strings', 400);
+  }
+
+  const startHour = normalizeHourTime(body.start_hour);
+  const endHour = normalizeHourTime(body.end_hour);
+  if (!isValidTime(startHour) || !isValidTime(endHour)) {
+    throw new AppError('Invalid start_hour or end_hour format (expected HH:MM)', 400);
+  }
+  if (!isValidTimeRange(startHour, endHour)) {
+    throw new AppError('end_hour must be after start_hour', 400);
+  }
+
+  const slotDuration = parsePositiveInt(body.slot_duration, 'slot_duration');
+  if (slotDuration < 5 || slotDuration > 240) {
+    throw new AppError('slot_duration must be between 5 and 240 minutes', 400);
+  }
+
+  const bufferMinutes = body.buffer_minutes !== undefined ? Number(body.buffer_minutes) : defaultBuffer;
+  if (!Number.isInteger(bufferMinutes) || bufferMinutes < 0 || bufferMinutes > 60) {
+    throw new AppError('buffer_minutes must be an integer between 0 and 60', 400);
+  }
+
+  return {
+    name: body.name.trim(),
+    specialty: body.specialty.trim(),
+    startHour,
+    endHour,
+    slotDuration,
+    bufferMinutes,
+  };
+}
+
 // POST /api/admin/providers - Create a new provider
 router.post('/providers', (req, res, next) => {
   try {
-    const body = req.body || {};
-    requireFields(body, ['name', 'specialty', 'start_hour', 'end_hour', 'slot_duration']);
-
-    if (!isNonEmptyString(body.name) || !isNonEmptyString(body.specialty)) {
-      throw new AppError('Provider name and specialty must be non-empty strings', 400);
-    }
-
-    const startHour = normalizeHourTime(body.start_hour);
-    const endHour = normalizeHourTime(body.end_hour);
-    if (!isValidTime(startHour) || !isValidTime(endHour)) {
-      throw new AppError('Invalid start_hour or end_hour format (expected HH:MM)', 400);
-    }
-    if (!isValidTimeRange(startHour, endHour)) {
-      throw new AppError('end_hour must be after start_hour', 400);
-    }
-
-    const slotDuration = parsePositiveInt(body.slot_duration, 'slot_duration');
-    if (slotDuration < 5 || slotDuration > 240) {
-      throw new AppError('slot_duration must be between 5 and 240 minutes', 400);
-    }
-
-    const bufferMinutes = body.buffer_minutes !== undefined ? Number(body.buffer_minutes) : 10;
-    if (!Number.isInteger(bufferMinutes) || bufferMinutes < 0 || bufferMinutes > 60) {
-      throw new AppError('buffer_minutes must be an integer between 0 and 60', 400);
-    }
-
+    const validated = validateProviderInput(req.body || {});
     const result = db.prepare(`
       INSERT INTO providers (name, specialty, start_hour, end_hour, slot_duration, buffer_minutes, active)
       VALUES (?, ?, ?, ?, ?, ?, 1)
     `).run(
-      body.name.trim(),
-      body.specialty.trim(),
-      startHour,
-      endHour,
-      slotDuration,
-      bufferMinutes
+      validated.name,
+      validated.specialty,
+      validated.startHour,
+      validated.endHour,
+      validated.slotDuration,
+      validated.bufferMinutes
     );
 
     const provider = db.prepare('SELECT * FROM providers WHERE id = ?').get(result.lastInsertRowid);
     res.status(201).json({ provider });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PUT /api/admin/providers/:id - Update provider details
+router.put('/providers/:id', (req, res, next) => {
+  try {
+    const id = parsePositiveInt(req.params.id, 'provider id');
+    const existing = db.prepare('SELECT * FROM providers WHERE id = ?').get(id);
+    if (!existing) {
+      throw new AppError('Provider not found', 404);
+    }
+
+    const validated = validateProviderInput(req.body || {}, existing.buffer_minutes);
+    db.prepare(`
+      UPDATE providers
+      SET name = ?, specialty = ?, start_hour = ?, end_hour = ?, slot_duration = ?, buffer_minutes = ?
+      WHERE id = ?
+    `).run(
+      validated.name,
+      validated.specialty,
+      validated.startHour,
+      validated.endHour,
+      validated.slotDuration,
+      validated.bufferMinutes,
+      id
+    );
+
+    const provider = db.prepare('SELECT * FROM providers WHERE id = ?').get(id);
+    res.json({ provider });
   } catch (err) {
     next(err);
   }
