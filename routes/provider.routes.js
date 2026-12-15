@@ -189,6 +189,29 @@ const updateStatus = db.transaction((id, status, notes, reason) => {
   ).get(id);
 });
 
+const saveSessionNotes = db.transaction((id, notes) => {
+  const result = db.prepare('UPDATE appointments SET notes = ? WHERE id = ?').run(notes, id);
+  if (!result.changes) throw new AppError('Appointment not found', 404);
+  return db.prepare(
+    `SELECT a.*, s.name AS service_name, s.duration_minutes, s.price
+     FROM appointments a LEFT JOIN services s ON s.id = a.service_id
+     WHERE a.id = ?`
+  ).get(id);
+});
+
+router.patch('/appointments/:id/notes', (req, res, next) => {
+  try {
+    const id = parsePositiveInt(req.params.id, 'appointment id');
+    if (typeof req.body?.notes !== 'string') throw new AppError('Notes must be a string', 400);
+    const notes = req.body.notes.trim();
+    if (notes.length > 1000) throw new AppError('Notes cannot exceed 1000 characters', 400);
+    const appointment = saveSessionNotes.immediate(id, notes);
+    res.json({ message: 'Session notes saved', appointment });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.patch('/appointments/:id/status', (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id, 'appointment id');
