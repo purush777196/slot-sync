@@ -25,6 +25,8 @@
   const exportToDate = document.getElementById('exportToDate');
   const exportProviderFilter = document.getElementById('exportProviderFilter');
   const exportStatusFilter = document.getElementById('exportStatusFilter');
+  const auditLogsTableBody = document.getElementById('auditLogsTableBody');
+  const auditEntityFilter = document.getElementById('auditEntityFilter');
 
   let providersCache = [];
   let servicesCache = [];
@@ -36,7 +38,54 @@
       renderKPIs(currentRange),
       renderProviderUtilization(currentRange),
       renderHourlyAnalytics(currentRange),
+      renderAuditLogs(),
     ]);
+  }
+
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text ?? '';
+    return div.innerHTML;
+  }
+
+  function getAuditBadgeClass(action) {
+    if (!action) return 'neutral';
+    if (action.includes('CREATED')) return 'success';
+    if (action.includes('DELETED')) return 'danger';
+    if (action.includes('UPDATED') || action.includes('TOGGLED')) return 'info';
+    return 'neutral';
+  }
+
+  async function renderAuditLogs() {
+    if (!auditLogsTableBody) return;
+    try {
+      const entityType = auditEntityFilter ? auditEntityFilter.value : '';
+      const params = new URLSearchParams({ limit: '25' });
+      if (entityType) params.set('entityType', entityType);
+
+      const data = await SlotSyncAPI.get(`/api/admin/audit-logs?${params.toString()}`);
+      const logs = data.logs || [];
+      if (logs.length === 0) {
+        auditLogsTableBody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);">No audit activity recorded yet</td></tr>';
+        return;
+      }
+
+      auditLogsTableBody.innerHTML = logs.map(log => {
+        const timestamp = log.created_at ? new Date(log.created_at.replace(' ', 'T') + 'Z').toLocaleString() : '—';
+        const entityLabel = log.entity_id ? `${log.entity_type} #${log.entity_id}` : log.entity_type;
+        return `
+          <tr>
+            <td style="white-space:nowrap;">${escapeHtml(timestamp)}</td>
+            <td>${escapeHtml(log.actor)}</td>
+            <td><span class="badge badge-${getAuditBadgeClass(log.action)}">${escapeHtml(log.action)}</span></td>
+            <td>${escapeHtml(entityLabel)}</td>
+            <td>${escapeHtml(log.details)}</td>
+          </tr>
+        `;
+      }).join('');
+    } catch (err) {
+      auditLogsTableBody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--danger);">Failed to load audit logs</td></tr>';
+    }
   }
 
   function showAdminAlert(type, title, message) {
@@ -448,6 +497,9 @@
   cancelProviderModal.addEventListener('click', closeProviderModalFn);
   saveProviderBtn.addEventListener('click', saveProvider);
   serviceForm.addEventListener('submit', saveService);
+  if (auditEntityFilter) {
+    auditEntityFilter.addEventListener('change', renderAuditLogs);
+  }
   if (kpiRangeGroup) {
     kpiRangeGroup.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-range]');
