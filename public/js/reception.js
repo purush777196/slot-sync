@@ -1,0 +1,213 @@
+(function () {
+  'use strict';
+
+  let allAppointments = [];
+  let sortAsc = true;
+
+  function escapeHtml(value) {
+    if (value === null || value === undefined) return '';
+    return String(value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function getStatusBadgeClass(status) {
+    switch (status) {
+      case 'Confirmed':
+        return 'badge-info';
+      case 'Completed':
+        return 'badge-success';
+      case 'Cancelled':
+        return 'badge-danger';
+      case 'No-Show':
+        return 'badge-warning';
+      default:
+        return 'badge-secondary';
+    }
+  }
+
+  function formatTime(timeSlot) {
+    if (!timeSlot) return '-';
+    const [hStr, mStr] = timeSlot.split(':');
+    const h = parseInt(hStr, 10);
+    if (Number.isNaN(h)) return escapeHtml(timeSlot);
+    const period = h >= 12 ? 'PM' : 'AM';
+    const hour12 = h % 12 || 12;
+    return `${hour12}:${mStr || '00'} ${period}`;
+  }
+
+  function getSelectedDate() {
+    const dateInput = document.getElementById('receptionDate');
+    if (dateInput && dateInput.value) {
+      return dateInput.value;
+    }
+    return new Date().toISOString().slice(0, 10);
+  }
+
+  function setLoading(isLoading) {
+    const loadingEl = document.getElementById('scheduleLoading');
+    const containerEl = document.getElementById('masterScheduleContainer');
+    if (loadingEl) loadingEl.style.display = isLoading ? 'block' : 'none';
+    if (containerEl && isLoading) containerEl.style.display = 'none';
+  }
+
+  function showError(message) {
+    const errorEl = document.getElementById('scheduleError');
+    const msgEl = document.getElementById('scheduleErrorMessage');
+    if (msgEl) msgEl.textContent = message || 'Unable to load schedule.';
+    if (errorEl) errorEl.style.display = 'flex';
+  }
+
+  function hideError() {
+    const errorEl = document.getElementById('scheduleError');
+    if (errorEl) errorEl.style.display = 'none';
+  }
+
+  function populateProviderFilter(appointments) {
+    const select = document.getElementById('scheduleProviderFilter');
+    if (!select) return;
+    const current = select.value;
+
+    const providersMap = new Map();
+    appointments.forEach((appt) => {
+      if (appt.provider_id && appt.provider_name) {
+        providersMap.set(String(appt.provider_id), appt.provider_name);
+      }
+    });
+
+    select.innerHTML = '<option value="">All Providers</option>';
+    Array.from(providersMap.entries())
+      .sort((a, b) => a[1].localeCompare(b[1]))
+      .forEach(([id, name]) => {
+        const opt = document.createElement('option');
+        opt.value = id;
+        opt.textContent = name;
+        select.appendChild(opt);
+      });
+
+    if (current && providersMap.has(current)) {
+      select.value = current;
+    }
+  }
+
+  function getFilteredAndSortedAppointments() {
+    const providerId = (document.getElementById('scheduleProviderFilter')?.value || '').trim();
+    const status = (document.getElementById('scheduleStatusFilter')?.value || '').trim();
+    const search = (document.getElementById('scheduleSearchInput')?.value || '').trim().toLowerCase();
+
+    const filtered = allAppointments.filter((appt) => {
+      if (providerId && String(appt.provider_id) !== providerId) return false;
+      if (status && appt.status !== status) return false;
+      if (search) {
+        const clientMatch = (appt.client_name || '').toLowerCase().includes(search);
+        const codeMatch = (appt.booking_code || '').toLowerCase().includes(search);
+        if (!clientMatch && !codeMatch) return false;
+      }
+      return true;
+    });
+
+    filtered.sort((a, b) => {
+      const timeA = a.time_slot || '';
+      const timeB = b.time_slot || '';
+      return sortAsc ? timeA.localeCompare(timeB) : timeB.localeCompare(timeA);
+    });
+
+    return filtered;
+  }
+
+  function renderScheduleTable() {
+    const tbody = document.getElementById('masterScheduleBody');
+    const emptyEl = document.getElementById('scheduleEmpty');
+    const containerEl = document.getElementById('masterScheduleContainer');
+    if (!tbody) return;
+
+    const rows = getFilteredAndSortedAppointments();
+    tbody.innerHTML = '';
+
+    if (rows.length === 0) {
+      if (emptyEl) emptyEl.style.display = 'block';
+      if (containerEl) containerEl.style.display = 'none';
+      return;
+    }
+
+    if (emptyEl) emptyEl.style.display = 'none';
+    if (containerEl) containerEl.style.display = 'block';
+
+    rows.forEach((appt) => {
+      const tr = document.createElement('tr');
+      const badgeClass = getStatusBadgeClass(appt.status);
+      tr.innerHTML = `
+        <td><code>${escapeHtml(appt.booking_code || '-')}</code></td>
+        <td>${escapeHtml(appt.client_name || '-')}</td>
+        <td>${escapeHtml(appt.client_email || '-')}</td>
+        <td>
+          <div>${escapeHtml(appt.provider_name || '-')}</div>
+          <small style="color: var(--text-muted, #64748b);">${escapeHtml(appt.provider_specialty || '')}</small>
+        </td>
+        <td>${escapeHtml(appt.service_name || '-')}</td>
+        <td>${escapeHtml(formatTime(appt.time_slot))}</td>
+        <td><span class="badge ${badgeClass}">${escapeHtml(appt.status || 'Unknown')}</span></td>
+        <td>
+          <button type="button" class="btn btn-secondary btn-sm" data-booking-code="${escapeHtml(appt.booking_code || '')}">
+            Details
+          </button>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  async function loadSchedule() {
+    const date = getSelectedDate();
+    hideError();
+    setLoading(true);
+
+    try {
+      const data = await window.SlotSyncAPI.get(`/api/reception/schedule?date=${encodeURIComponent(date)}`);
+      allAppointments = Array.isArray(data?.appointments) ? data.appointments : [];
+      populateProviderFilter(allAppointments);
+      renderScheduleTable();
+    } catch (err) {
+      allAppointments = [];
+      renderScheduleTable();
+      if (err.status === 401 || err.status === 403) {
+        showError('Your session has expired or you are not authorized. Please sign in again.');
+      } else {
+        showError(err.message || 'Failed to fetch reception schedule.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function init() {
+    const dateInput = document.getElementById('receptionDate');
+    if (dateInput && !dateInput.value) {
+      dateInput.value = new Date().toISOString().slice(0, 10);
+    }
+
+    document.getElementById('receptionDate')?.addEventListener('change', loadSchedule);
+    document.getElementById('scheduleProviderFilter')?.addEventListener('change', renderScheduleTable);
+    document.getElementById('scheduleStatusFilter')?.addEventListener('change', renderScheduleTable);
+    document.getElementById('scheduleSearchInput')?.addEventListener('input', renderScheduleTable);
+    document.getElementById('scheduleRefreshBtn')?.addEventListener('click', loadSchedule);
+    document.getElementById('scheduleRetryBtn')?.addEventListener('click', loadSchedule);
+
+    document.getElementById('scheduleSortBtn')?.addEventListener('click', (e) => {
+      sortAsc = !sortAsc;
+      e.currentTarget.textContent = sortAsc ? 'Time ↑' : 'Time ↓';
+      renderScheduleTable();
+    });
+
+    loadSchedule();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
