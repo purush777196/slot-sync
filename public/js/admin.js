@@ -21,6 +21,7 @@
   const exportAppointmentsBtn = document.getElementById('exportAppointmentsBtn');
   const exportProvidersBtn = document.getElementById('exportProvidersBtn');
   const exportServicesBtn = document.getElementById('exportServicesBtn');
+  const exportBackupBtn = document.getElementById('exportBackupBtn');
   const exportFromDate = document.getElementById('exportFromDate');
   const exportToDate = document.getElementById('exportToDate');
   const exportProviderFilter = document.getElementById('exportProviderFilter');
@@ -652,6 +653,32 @@
     }));
     exportToCSV(exportData, 'services.csv');
   });
+
+  if (exportBackupBtn) {
+    exportBackupBtn.addEventListener('click', async () => {
+      if (window.SlotSyncUI) {
+        SlotSyncUI.setButtonLoading(exportBackupBtn, true, 'Backing up...');
+      }
+      try {
+        const snapshot = await SlotSyncAPI.get('/api/admin/backup');
+        const datePart = new Date().toISOString().split('T')[0];
+        const filename = `slotsync-backup-${datePart}.json`;
+        downloadTextFile(JSON.stringify(snapshot, null, 2), filename, 'application/json;charset=utf-8;');
+        if (window.SlotSyncToast) {
+          SlotSyncToast.success(`${filename} downloaded`);
+        }
+        await renderAuditLogs();
+      } catch (err) {
+        if (window.SlotSyncToast) {
+          SlotSyncToast.error(err.message || 'Failed to download backup');
+        }
+      } finally {
+        if (window.SlotSyncUI) {
+          SlotSyncUI.setButtonLoading(exportBackupBtn, false);
+        }
+      }
+    });
+  }
 
   window.editProvider = function (providerId) {
     const provider = providersCache.find(p => p.id === providerId);

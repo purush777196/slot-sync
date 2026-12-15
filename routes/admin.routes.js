@@ -656,4 +656,42 @@ router.put('/settings', (req, res, next) => {
   }
 });
 
+// GET /api/admin/backup - Export full SQLite database snapshot as JSON
+router.get('/backup', (req, res, next) => {
+  try {
+    const readSnapshot = db.transaction(() => {
+      const tables = db.prepare(`
+        SELECT name FROM sqlite_master
+        WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+        ORDER BY name ASC
+      `).all().map(r => r.name);
+
+      const data = {};
+      const counts = {};
+      for (const table of tables) {
+        const rows = db.prepare(`SELECT * FROM "${table}"`).all();
+        data[table] = rows;
+        counts[table] = rows.length;
+      }
+
+      return { tables, counts, data };
+    });
+
+    const snapshot = readSnapshot();
+    const today = getIsoDateStr(0);
+    logAudit('BACKUP_EXPORTED', 'database', null, `Exported JSON backup (${snapshot.tables.length} tables)`);
+
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="slotsync-backup-${today}.json"`);
+    res.send(JSON.stringify({
+      exportedAt: new Date().toISOString(),
+      database: 'slotsync',
+      counts: snapshot.counts,
+      data: snapshot.data,
+    }, null, 2));
+  } catch (err) {
+    next(err);
+  }
+});
+
 module.exports = router;
