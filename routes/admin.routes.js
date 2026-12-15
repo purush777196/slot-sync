@@ -20,24 +20,27 @@ function getIsoDateStr(offsetDays = 0) {
   return d.toISOString().split('T')[0];
 }
 
+function resolveDateRangeFilter(rawRange) {
+  const range = (rawRange || 'all').toLowerCase();
+  if (!['7d', '30d', 'all'].includes(range)) {
+    throw new AppError('Invalid range filter. Use 7d, 30d, or all.', 400);
+  }
+  if (range === '7d') {
+    return { range, startDate: getIsoDateStr(-6) };
+  }
+  if (range === '30d') {
+    return { range, startDate: getIsoDateStr(-29) };
+  }
+  return { range, startDate: null };
+}
+
 // GET /api/admin/kpis - Totals, completion rate, cancellation rate, peak hour & summary counts
 // Optional query: range=7d|30d|all (default: all)
 router.get('/kpis', (req, res, next) => {
   try {
-    const range = (req.query.range || 'all').toLowerCase();
-    if (!['7d', '30d', 'all'].includes(range)) {
-      throw new AppError('Invalid range filter. Use 7d, 30d, or all.', 400);
-    }
-
-    let dateFilterSql = '';
-    const params = [];
-    if (range === '7d') {
-      dateFilterSql = 'WHERE a.date >= ?';
-      params.push(getIsoDateStr(-6));
-    } else if (range === '30d') {
-      dateFilterSql = 'WHERE a.date >= ?';
-      params.push(getIsoDateStr(-29));
-    }
+    const { range, startDate } = resolveDateRangeFilter(req.query.range);
+    const dateFilterSql = startDate ? 'WHERE a.date >= ?' : '';
+    const params = startDate ? [startDate] : [];
 
     const totals = db.prepare(`
       SELECT
@@ -356,6 +359,58 @@ router.delete('/services/:id', (req, res, next) => {
 
     db.prepare('DELETE FROM services WHERE id = ?').run(id);
     res.json({ deleted: true, id });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/admin/analytics/providers - Bookings & revenue per provider
+// Optional query: range=7d|30d|all (default: all)
+router.get('/analytics/providers', (req, res, next) => {
+  try {
+    const { range, startDate } = resolveDateRangeFilter(req.query.range);
+    const joinDateClause = startDate ? 'AND a.date >= ?' : '';
+    const params = startDate ? [startDate] : [];
+
+    const rows = db.prepare(`
+      SELECT
+        p.id,
+        p.name,
+        p.specialty,
+        p.active,
+        COUNT(a.id) AS total_bookings,
+        SUM(CASE WHEN a.status = 'Confirmed' THEN 1 ELSE 0 END) AS confirmed,
+        SUM(CASE WHEN a.status = 'Completed' THEN 1 ELSE 0 END) AS completed,
+        SUM(CASE WHEN a.status = 'Cancelled' THEN 1 ELSE 0 END) AS cancelled,
+        SUM(CASE WHEN a.status = 'No-Show' THEN 1 ELSE 0 END) AS no_show,
+        SUM(CASE WHEN a.status != 'Cancelled' THEN 1 ELSE 0 END) AS active_bookings,
+        COALESCE(SUM(CASE WHEN a.status = 'Completed' THEN s.price ELSE 0 END), 0) AS revenue,
+        COALESCE(SUM(CASE WHEN a.status != 'Cancelled' THEN s.price ELSE 0 END), 0) AS projected_revenue
+      FROM providers p
+      LEFT JOIN appointments a ON a.provider_id = p.id ${joinDateClause}
+      LEFT JOIN services s ON a.service_id = s.id
+      GROUP BY p.id
+      ORDER BY active_bookings DESC, p.name ASC
+    `).all(...params);
+
+    const maxBookings = rows.reduce((max, r) => Math.max(max, r.active_bookings || 0), 0);
+    const providers = rows.map(r => ({
+      id: r.id,
+      name: r.name,
+      specialty: r.specialty,
+      active: Boolean(r.active),
+      totalBookings: r.total_bookings || 0,
+      activeBookings: r.active_bookings || 0,
+      confirmed: r.confirmed || 0,
+      completed: r.completed || 0,
+      cancelled: r.cancelled || 0,
+      noShow: r.no_show || 0,
+      revenue: Number((r.revenue || 0).toFixed(2)),
+      projectedRevenue: Number((r.projected_revenue || 0).toFixed(2)),
+      utilizationPct: maxBookings > 0 ? Math.round(((r.active_bookings || 0) / maxBookings) * 100) : 0,
+    }));
+
+    res.json({ range, providers });
   } catch (err) {
     next(err);
   }
