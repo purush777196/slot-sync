@@ -67,6 +67,12 @@ function isValidBoolean(value) {
   return typeof value === 'boolean';
 }
 
+function isValidEnumValue(value, allowedValues) {
+  return Array.isArray(allowedValues) &&
+    allowedValues.length > 0 &&
+    allowedValues.some(allowedValue => allowedValue === value);
+}
+
 function isValidBooleanString(value) {
   return typeof value === 'string' && ['true', 'false'].includes(value.toLowerCase());
 }
@@ -287,6 +293,7 @@ module.exports = {
   isValidFileExtension,
   isValidArray,
   isValidBoolean,
+  isValidEnumValue,
   isValidBooleanString,
   isNonEmptyString,
   isPositiveDecimal,
