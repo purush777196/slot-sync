@@ -196,6 +196,20 @@
     `;
   }
 
+  const queueSteps = {
+    Expected: { label: 'Expected', action: 'Check In', next: 'Checked In' },
+    Waiting: { label: 'Checked In', action: 'Start Session', next: 'In Session' },
+    'In-Session': { label: 'In Session', action: 'Finish Session', next: 'Done' },
+    Completed: { label: 'Done' }
+  };
+
+  function progressButton(appointment) {
+    const step = queueSteps[appointment.queue_status];
+    if (appointment.status !== 'Confirmed' || !step?.next) return '';
+    return `<button type="button" class="btn btn-sm btn-primary queue-progress"
+                    data-next-queue="${step.next}">${step.action}</button>`;
+  }
+
   function renderSchedule(appointments) {
     scheduleCount.textContent = `Showing ${appointments.length} appointment${appointments.length === 1 ? '' : 's'}`;
     if (!appointments.length) {
@@ -209,7 +223,7 @@
     }
     const colors = { Confirmed: 'info', Completed: 'success', Cancelled: 'danger' };
     schedule.innerHTML = appointments.map(a => `
-      <article class="schedule-card" data-appointment-id="${a.id}">
+      <article class="schedule-card${a.queue_status === 'In-Session' ? ' is-in-session' : ''}" data-appointment-id="${a.id}">
         <div>
           <strong>${escapeHtml(a.time_slot)}</strong>
           <p>${formatDisplayDate(a.date)}</p>
@@ -225,9 +239,10 @@
         </div>
         <div class="schedule-status">
           <span class="badge badge-${colors[a.status] || 'neutral'}">${escapeHtml(a.status)}</span>
-          <span class="badge schedule-queue">Queue: ${escapeHtml(a.queue_status)}</span>
+          <span class="badge schedule-queue">Queue: ${escapeHtml(queueSteps[a.queue_status]?.label ?? a.queue_status)}</span>
         </div>
         <div class="schedule-actions">
+          ${progressButton(a)}
           <button type="button" class="btn btn-sm btn-secondary notes-action">Notes</button>
           ${a.status === 'Confirmed' ? `
             <button type="button" class="btn btn-sm btn-success" data-status="Completed">Mark Completed</button>
@@ -295,20 +310,28 @@
   });
 
   schedule.addEventListener('click', async event => {
-    const btn = event.target.closest('.schedule-actions button[data-status]');
+    const btn = event.target.closest('.schedule-actions button:is([data-status], [data-next-queue])');
     if (!btn || btn.disabled) return;
     const id = btn.closest('[data-appointment-id]').dataset.appointmentId;
     const status = btn.dataset.status;
+    const nextQueue = btn.dataset.nextQueue;
     const cancelling = status === 'Cancelled';
     if (cancelling && !window.confirm('Cancel this appointment and notify the client?')) return;
 
-    const payload = cancelling ? { status, reason: 'Cancelled by provider' } : { status };
     const actions = btn.closest('.schedule-actions');
     actions.querySelectorAll('button').forEach(button => { button.disabled = true; });
-    window.SlotSyncUI.setButtonLoading(btn, true, 'Saving...');
+    window.SlotSyncUI.setButtonLoading(btn, true, nextQueue ? 'Updating...' : 'Saving...');
     try {
-      await window.SlotSyncAPI.patch(`/api/provider/appointments/${id}/status`, payload);
-      window.SlotSyncToast.success(cancelling ? 'Appointment cancelled' : 'Appointment marked as completed');
+      if (nextQueue) {
+        const { message } = await window.SlotSyncAPI.patch(
+          `/api/provider/appointments/${id}/queue-status`, { queue_status: nextQueue }
+        );
+        window.SlotSyncToast.success(message);
+      } else {
+        const payload = cancelling ? { status, reason: 'Cancelled by provider' } : { status };
+        await window.SlotSyncAPI.patch(`/api/provider/appointments/${id}/status`, payload);
+        window.SlotSyncToast.success(cancelling ? 'Appointment cancelled' : 'Appointment marked as completed');
+      }
       await refreshDashboard();
     } catch (err) {
       window.SlotSyncToast.error(err.message);
