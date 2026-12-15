@@ -246,6 +246,48 @@ router.get('/slots', (req, res, next) => {
   }
 });
 
+const joinWaitlist = db.transaction((providerId, name, email, date, priority) => {
+  const provider = db.prepare('SELECT name FROM providers WHERE id = ? AND active = 1').get(providerId);
+  if (!provider) throw new AppError('Provider not found', 404);
+
+  const existing = db.prepare(
+    `SELECT 1 FROM waitlist WHERE provider_id = ? AND LOWER(client_email) = LOWER(?)
+     AND requested_date = ? AND status = 'Waiting'`
+  ).get(providerId, email, date);
+  if (existing) {
+    throw new AppError('You are already on the waitlist for this provider and date', 409);
+  }
+
+  const entry = db.prepare(
+    `INSERT INTO waitlist (provider_id, client_name, client_email, requested_date, priority, status)
+     VALUES (?, ?, ?, ?, ?, 'Waiting') RETURNING *`
+  ).get(providerId, name, email, date, priority);
+  db.prepare(
+    `INSERT INTO notifications (recipient, type, message, status) VALUES (?, 'Waitlist', ?, 'Sent')`
+  ).run(email, `You have been added to the waitlist for ${provider.name} on ${date}.`);
+  return entry;
+});
+
+router.post('/client/waitlist', (req, res, next) => {
+  try {
+    const body = req.body ?? {};
+    requireFields(body, ['provider_id', 'client_name', 'client_email', 'requested_date']);
+    const providerId = parsePositiveInt(body.provider_id, 'provider_id');
+    const { requested_date: date, priority = 'Normal' } = body;
+    const name = typeof body.client_name === 'string' ? body.client_name.trim() : '';
+    const email = typeof body.client_email === 'string' ? body.client_email.trim() : '';
+    if (!name) throw new AppError('Client name is required', 400);
+    if (!isValidEmail(email)) throw new AppError('Invalid email address', 400);
+    if (!isValidDate(date) || isPastDate(date)) throw new AppError('Choose today or a future date', 400);
+    if (!['Normal', 'High'].includes(priority)) throw new AppError('Priority must be Normal or High', 400);
+
+    const entry = joinWaitlist.immediate(providerId, name, email, date, priority);
+    res.status(201).json({ message: 'Added to waitlist', entry });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // POST /api/appointments - Book a new appointment
 router.post('/appointments', (req, res, next) => {
   try {
