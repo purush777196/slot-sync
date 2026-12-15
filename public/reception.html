@@ -28,10 +28,11 @@
     <section class="panel" aria-labelledby="dateSelectTitle">
       <div class="panel-header">
         <h2 class="panel-title" id="dateSelectTitle">Date</h2>
-        <div class="panel-actions">
+        <div class="panel-actions" style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
           <label class="date-picker" style="margin-bottom: 0;">
             <input type="date" id="receptionDate" class="form-input" style="max-width: 180px;">
           </label>
+          <button type="button" id="openWalkInModalBtn" class="btn btn-primary btn-sm">Quick Book Walk-In</button>
         </div>
       </div>
     </section>
@@ -240,7 +241,123 @@
     </div>
   </div>
 
+  <div class="modal-backdrop" id="walkInModal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="walkInModalTitle">
+    <div class="modal" style="max-width: 560px; width: 95%;">
+      <div class="modal-header">
+        <h2 class="modal-title" id="walkInModalTitle">Quick Book Walk-In</h2>
+        <button type="button" class="btn btn-secondary btn-sm" id="closeWalkInModalBtn" aria-label="Close modal">&times;</button>
+      </div>
+      <form id="walkInModalForm" novalidate>
+        <div class="modal-body">
+          <div id="walkInModalError" class="alert alert-danger" style="display: none; margin-bottom: 12px;">
+            <div class="alert-message" id="walkInModalErrorMsg"></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="walkInModalName" class="form-label">Full Name *</label>
+              <input type="text" id="walkInModalName" class="form-input" required placeholder="e.g. Jane Doe">
+            </div>
+            <div class="form-group">
+              <label for="walkInModalPhone" class="form-label">Phone Number *</label>
+              <input type="tel" id="walkInModalPhone" class="form-input" required placeholder="e.g. +1 555-123-4567">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="walkInModalEmail" class="form-label">Email (optional)</label>
+            <input type="email" id="walkInModalEmail" class="form-input" placeholder="e.g. jane@example.com">
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="walkInModalService" class="form-label">Service *</label>
+              <select id="walkInModalService" class="form-select" required>
+                <option value="">Select service</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="walkInModalProvider" class="form-label">Preferred Provider (optional)</label>
+              <select id="walkInModalProvider" class="form-select">
+                <option value="">Auto-assign next available</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="walkInModalDate" class="form-label">Appointment Date *</label>
+              <input type="date" id="walkInModalDate" class="form-input" required>
+            </div>
+            <div class="form-group">
+              <label for="walkInModalTime" class="form-label">Preferred Time (optional)</label>
+              <input type="time" id="walkInModalTime" class="form-input">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 8px;">
+          <button type="button" class="btn btn-secondary" id="cancelWalkInModalBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="walkInModalSubmitBtn">Book Walk-In</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script src="js/api.js"></script>
+  <div class="modal-backdrop" id="walkInModal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="walkInModalTitle">
+    <div class="modal" style="max-width: 560px; width: 95%;">
+      <div class="modal-header">
+        <h2 class="modal-title" id="walkInModalTitle">Quick Book Walk-In</h2>
+        <button type="button" class="btn btn-secondary btn-sm" id="closeWalkInModalBtn" aria-label="Close modal">&times;</button>
+      </div>
+      <form id="walkInModalForm" novalidate>
+        <div class="modal-body">
+          <div id="walkInModalError" class="alert alert-danger" style="display: none; margin-bottom: 12px;">
+            <div class="alert-message" id="walkInModalErrorMsg"></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="walkInModalName" class="form-label">Full Name *</label>
+              <input type="text" id="walkInModalName" class="form-input" required placeholder="e.g. Jane Doe">
+            </div>
+            <div class="form-group">
+              <label for="walkInModalPhone" class="form-label">Phone Number *</label>
+              <input type="tel" id="walkInModalPhone" class="form-input" required placeholder="e.g. +1 555-123-4567">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="walkInModalEmail" class="form-label">Email (optional)</label>
+            <input type="email" id="walkInModalEmail" class="form-input" placeholder="e.g. jane@example.com">
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="walkInModalService" class="form-label">Service *</label>
+              <select id="walkInModalService" class="form-select" required>
+                <option value="">Select service</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="walkInModalProvider" class="form-label">Preferred Provider (optional)</label>
+              <select id="walkInModalProvider" class="form-select">
+                <option value="">Auto-assign next available</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="walkInModalDate" class="form-label">Appointment Date *</label>
+              <input type="date" id="walkInModalDate" class="form-input" required>
+            </div>
+            <div class="form-group">
+              <label for="walkInModalTime" class="form-label">Preferred Time (optional)</label>
+              <input type="time" id="walkInModalTime" class="form-input">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 8px;">
+          <button type="button" class="btn btn-secondary" id="cancelWalkInModalBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="walkInModalSubmitBtn">Book Walk-In</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script src="js/api.js"></script>
   <script src="js/mock-data.js"></script>
   <script src="js/reception.js"></script>

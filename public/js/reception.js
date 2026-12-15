@@ -337,6 +337,151 @@
     }
   }
 
+  let isSubmittingWalkIn = false;
+
+  function showWalkInError(message) {
+    const errEl = document.getElementById('walkInModalError');
+    const msgEl = document.getElementById('walkInModalErrorMsg');
+    if (msgEl) msgEl.textContent = message;
+    if (errEl) errEl.style.display = 'block';
+  }
+
+  function hideWalkInError() {
+    const errEl = document.getElementById('walkInModalError');
+    if (errEl) errEl.style.display = 'none';
+  }
+
+  async function loadWalkInOptions() {
+    try {
+      const [servicesData, providersData] = await Promise.all([
+        window.SlotSyncAPI.get('/api/services'),
+        window.SlotSyncAPI.get('/api/providers'),
+      ]);
+
+      const serviceSelect = document.getElementById('walkInModalService');
+      if (serviceSelect && Array.isArray(servicesData?.services)) {
+        serviceSelect.innerHTML = '<option value="">Select service</option>';
+        servicesData.services.forEach((svc) => {
+          const opt = document.createElement('option');
+          opt.value = svc.id;
+          opt.textContent = `${svc.name} (${svc.duration_minutes} min)`;
+          serviceSelect.appendChild(opt);
+        });
+      }
+
+      const providerSelect = document.getElementById('walkInModalProvider');
+      if (providerSelect && Array.isArray(providersData?.providers)) {
+        providerSelect.innerHTML = '<option value="">Auto-assign next available</option>';
+        providersData.providers.forEach((prov) => {
+          const opt = document.createElement('option');
+          opt.value = prov.id;
+          opt.textContent = `${prov.name} (${prov.specialty})`;
+          providerSelect.appendChild(opt);
+        });
+      }
+    } catch (err) {
+      showWalkInError(err.message || 'Failed to load services and providers.');
+    }
+  }
+
+  function openWalkInModal() {
+    const modal = document.getElementById('walkInModal');
+    const dateInput = document.getElementById('walkInModalDate');
+    hideWalkInError();
+    if (dateInput) {
+      const today = new Date().toISOString().slice(0, 10);
+      dateInput.min = today;
+      if (!dateInput.value) {
+        dateInput.value = getSelectedDate() >= today ? getSelectedDate() : today;
+      }
+    }
+    if (modal) modal.style.display = 'flex';
+    loadWalkInOptions();
+  }
+
+  function closeWalkInModal() {
+    if (isSubmittingWalkIn) return;
+    const modal = document.getElementById('walkInModal');
+    if (modal) modal.style.display = 'none';
+  }
+
+  async function handleWalkInSubmit(e) {
+    e.preventDefault();
+    if (isSubmittingWalkIn) return;
+    hideWalkInError();
+
+    const name = (document.getElementById('walkInModalName')?.value || '').trim();
+    const phone = (document.getElementById('walkInModalPhone')?.value || '').trim();
+    const email = (document.getElementById('walkInModalEmail')?.value || '').trim();
+    const serviceId = document.getElementById('walkInModalService')?.value || '';
+    const providerId = document.getElementById('walkInModalProvider')?.value || '';
+    const date = document.getElementById('walkInModalDate')?.value || '';
+    const timeSlot = document.getElementById('walkInModalTime')?.value || '';
+
+    if (!name || !phone || !serviceId || !date) {
+      showWalkInError('Please fill in all required fields (Name, Phone, Service, Date).');
+      return;
+    }
+
+    if (!/^\+?[0-9\s\-()]{7,20}$/.test(phone)) {
+      showWalkInError('Please enter a valid phone number.');
+      return;
+    }
+
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showWalkInError('Please enter a valid email address.');
+      return;
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    if (date < today) {
+      showWalkInError('Cannot book walk-in appointments for past dates.');
+      return;
+    }
+
+    const submitBtn = document.getElementById('walkInModalSubmitBtn');
+    const originalText = submitBtn ? submitBtn.textContent : 'Book Walk-In';
+    isSubmittingWalkIn = true;
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Booking...';
+    }
+
+    try {
+      const payload = {
+        client_name: name,
+        client_phone: phone,
+        service_id: Number(serviceId),
+        date,
+      };
+      if (email) payload.client_email = email;
+      if (providerId) payload.provider_id = Number(providerId);
+      if (timeSlot) payload.time_slot = timeSlot;
+
+      const data = await window.SlotSyncAPI.post('/api/reception/walk-in', payload);
+      const appt = data?.appointment;
+      const prov = data?.provider;
+
+      document.getElementById('walkInModalForm')?.reset();
+      isSubmittingWalkIn = false;
+      closeWalkInModal();
+
+      notify(
+        'success',
+        `Walk-in booked (${appt?.booking_code || 'Confirmed'}) with ${prov?.name || 'Provider'} at ${formatTime(appt?.time_slot)}`
+      );
+      await loadSchedule();
+    } catch (err) {
+      showWalkInError(err.message || 'Failed to book walk-in appointment.');
+    } finally {
+      isSubmittingWalkIn = false;
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalText;
+      }
+    }
+  }
+
   function init() {
     const dateInput = document.getElementById('receptionDate');
     if (dateInput && !dateInput.value) {
@@ -352,6 +497,14 @@
     document.getElementById('queueSearchInput')?.addEventListener('input', renderQueueColumns);
     document.getElementById('queueRefreshBtn')?.addEventListener('click', loadSchedule);
     document.getElementById('queueRetryBtn')?.addEventListener('click', loadSchedule);
+
+    document.getElementById('openWalkInModalBtn')?.addEventListener('click', openWalkInModal);
+    document.getElementById('closeWalkInModalBtn')?.addEventListener('click', closeWalkInModal);
+    document.getElementById('cancelWalkInModalBtn')?.addEventListener('click', closeWalkInModal);
+    document.getElementById('walkInModalForm')?.addEventListener('submit', handleWalkInSubmit);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeWalkInModal();
+    });
 
     document.getElementById('scheduleSortBtn')?.addEventListener('click', (e) => {
       sortAsc = !sortAsc;
