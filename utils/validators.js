@@ -63,6 +63,15 @@ function isValidArray(value, allowEmpty = true) {
   return Array.isArray(value) && (allowEmpty || value.length > 0);
 }
 
+function isValidObject(value, allowEmpty = true) {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    (allowEmpty || Object.keys(value).length > 0)
+  );
+}
+
 function isValidBoolean(value) {
   return typeof value === 'boolean';
 }
@@ -72,12 +81,22 @@ function isValidNumber(value, allowDecimal = true) {
   return allowDecimal || Number.isSafeInteger(value);
 }
 
+function isValidEnumValue(value, allowedValues) {
+  return Array.isArray(allowedValues) &&
+    allowedValues.length > 0 &&
+    allowedValues.some(allowedValue => allowedValue === value);
+}
+
 function isValidBooleanString(value) {
   return typeof value === 'string' && ['true', 'false'].includes(value.toLowerCase());
 }
 
 function isNonEmptyString(value) {
   return typeof value === 'string' && value.trim().length > 0;
+}
+
+function isPositiveDecimal(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
 }
 
 function isNegativeNumber(value) {
@@ -177,6 +196,25 @@ function isValidPhoneNumber(phone) {
 }
 
 /**
+ * Checks whether a password meets the required length and character categories.
+ * @param {string} password - Password to validate
+ * @returns {boolean} True if strong, false otherwise
+ */
+function isStrongPassword(password) {
+  if (typeof password !== 'string' || password.length < 8 || password.length > 64) {
+    return false;
+  }
+
+  return (
+    /[A-Z]/.test(password) &&
+    /[a-z]/.test(password) &&
+    /\d/.test(password) &&
+    /[^A-Za-z0-9\s]/.test(password) &&
+    !/\s/.test(password)
+  );
+}
+
+/**
  * Checks whether a string is an HTTP or HTTPS URL with a hostname.
  * @param {string} url - URL to validate
  * @returns {boolean} True if valid, false otherwise
@@ -200,6 +238,17 @@ function isValidUrl(url) {
   } catch {
     return false;
   }
+}
+
+/**
+ * Checks whether a username is 3 to 20 English letters, numbers, or underscores, starting with a letter.
+ * @param {string} username - Username to validate
+ * @returns {boolean} True if valid, false otherwise
+ */
+function isValidUsername(username) {
+  if (typeof username !== 'string') return false;
+  const value = username.trim();
+  return /^[A-Za-z][A-Za-z0-9_]{2,19}$/.test(value);
 }
 
 /**
@@ -287,10 +336,13 @@ module.exports = {
   isValidSortOrder,
   isValidFileExtension,
   isValidArray,
+  isValidObject,
   isValidBoolean,
   isValidNumber,
+  isValidEnumValue,
   isValidBooleanString,
   isNonEmptyString,
+  isPositiveDecimal,
   isNegativeNumber,
   isValidCurrencyAmount,
   isValidPostalCode,
@@ -300,7 +352,9 @@ module.exports = {
   isValidTimeFormat,
   isValidTimeRange,
   isValidEmail,
+  isValidUsername,
   isValidPhoneNumber,
+  isStrongPassword,
   isValidUrl,
   parsePositiveInt,
   parsePaginationParams,
