@@ -73,8 +73,15 @@
         <h2 class="panel-title" id="bookingFormTitle">Book Appointment</h2>
       </div>
       <div class="panel-body">
+        <dl id="booking-summary-card" aria-label="Booking summary" aria-live="polite">
+          <div><dt>Provider</dt><dd id="summary-provider">Not selected yet</dd></div>
+          <div><dt>Service</dt><dd id="summary-service">Not selected yet</dd></div>
+          <div><dt>Duration</dt><dd id="summary-duration">Not selected yet</dd></div>
+          <div><dt>Price</dt><dd id="summary-price">Not selected yet</dd></div>
+          <div><dt>Date</dt><dd id="summary-date">Not selected yet</dd></div>
+          <div><dt>Time</dt><dd id="summary-time">Not selected yet</dd></div>
+        </dl>
         <form id="bookingForm" class="hidden">
-          <p id="booking-summary" class="form-group"></p>
 
           <div class="form-row">
             <div class="form-group">
@@ -216,7 +223,7 @@
   <div class="modal-overlay" id="booking-receipt-modal" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
     <div class="modal">
       <div class="modal-header">
-        <h2 class="modal-title" id="receipt-title">Appointment confirmed</h2>
+        <h2 class="modal-title" id="receipt-title"><span class="receipt-brand">SlotSync</span>Appointment confirmed</h2>
       </div>
       <div class="modal-body">
         <p>Booking code</p>
@@ -227,12 +234,15 @@
         <dl>
           <dt>Provider</dt><dd id="receipt-provider"></dd>
           <dt>Service</dt><dd id="receipt-service"></dd>
+          <dt>Duration</dt><dd id="receipt-duration"></dd>
+          <dt>Price</dt><dd id="receipt-price"></dd>
           <dt>Date</dt><dd id="receipt-date"></dd>
           <dt>Time</dt><dd id="receipt-time"></dd>
           <dt>Email</dt><dd id="receipt-email"></dd>
         </dl>
       </div>
       <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="print-receipt-btn">Print Receipt</button>
         <button type="button" class="btn btn-primary" id="receipt-done">Done</button>
       </div>
     </div>
