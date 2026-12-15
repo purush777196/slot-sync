@@ -1,0 +1,277 @@
+(function () {
+  'use strict';
+
+  const adminAlert = document.getElementById('adminAlert');
+  const adminAlertTitle = document.getElementById('adminAlertTitle');
+  const adminAlertMessage = document.getElementById('adminAlertMessage');
+  const kpiGrid = document.getElementById('kpiGrid');
+  const providersTableBody = document.getElementById('providersTableBody');
+  const servicesTableBody = document.getElementById('servicesTableBody');
+  const addProviderBtn = document.getElementById('addProviderBtn');
+  const providerModal = document.getElementById('providerModal');
+  const providerForm = document.getElementById('providerForm');
+  const closeProviderModal = document.getElementById('closeProviderModal');
+  const cancelProviderModal = document.getElementById('cancelProviderModal');
+  const saveProviderBtn = document.getElementById('saveProviderBtn');
+  const exportAppointmentsBtn = document.getElementById('exportAppointmentsBtn');
+  const exportProvidersBtn = document.getElementById('exportProvidersBtn');
+  const exportServicesBtn = document.getElementById('exportServicesBtn');
+
+  function showAdminAlert(type, title, message) {
+    adminAlertTitle.textContent = title;
+    adminAlertMessage.textContent = message;
+    adminAlert.className = `alert alert-${type}`;
+    adminAlert.style.display = 'flex';
+    setTimeout(() => {
+      adminAlert.style.display = 'none';
+    }, 5000);
+  }
+
+  function formatHourLabel(time24) {
+    if (!time24) return '—';
+    const [hours, mins] = time24.split(':').map(Number);
+    const period = hours >= 12 ? 'PM' : 'AM';
+    const hours12 = hours % 12 === 0 ? 12 : hours % 12;
+    return `${hours12}:${String(mins || 0).padStart(2, '0')} ${period}`;
+  }
+
+  function formatTime(hour) {
+    return String(hour).padStart(2, '0');
+  }
+
+  async function renderKPIs(range = 'all') {
+    if (window.SlotSyncUI) {
+      SlotSyncUI.showLoading(kpiGrid, 'Loading KPIs...');
+    }
+
+    try {
+      const data = await SlotSyncAPI.get(`/api/admin/kpis?range=${encodeURIComponent(range)}`);
+      const kpis = data.kpis;
+      const peakLabel = kpis.peakHour ? formatHourLabel(kpis.peakHour.hour) : '—';
+      const peakSub = kpis.peakHour
+        ? `${kpis.peakHour.count} booking${kpis.peakHour.count === 1 ? '' : 's'} • Active Providers: ${kpis.providers.active}`
+        : `Active Providers: ${kpis.providers.active}`;
+
+      kpiGrid.innerHTML = `
+        <div class="kpi-card">
+          <div class="kpi-icon primary">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" /></svg>
+          </div>
+          <div class="kpi-content">
+            <div class="kpi-label">Total Appointments</div>
+            <div class="kpi-value">${kpis.totalAppointments}</div>
+            <div class="kpi-trend positive">Confirmed: ${kpis.confirmed} • Today: ${kpis.today.total}</div>
+          </div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-icon success">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" /></svg>
+          </div>
+          <div class="kpi-content">
+            <div class="kpi-label">Completion Rate</div>
+            <div class="kpi-value">${kpis.completionRate}%</div>
+            <div class="kpi-trend positive">Completed: ${kpis.completed} • Revenue: $${kpis.completedRevenue.toFixed(2)}</div>
+          </div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-icon danger">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" /></svg>
+          </div>
+          <div class="kpi-content">
+            <div class="kpi-label">Cancellation Rate</div>
+            <div class="kpi-value">${kpis.cancellationRate}%</div>
+            <div class="kpi-trend ${kpis.cancellationRate > 20 ? 'negative' : 'positive'}">Cancelled: ${kpis.cancelled} • No-Show: ${kpis.noShow}</div>
+          </div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-icon warning">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+          </div>
+          <div class="kpi-content">
+            <div class="kpi-label">Peak Booking Hour</div>
+            <div class="kpi-value">${peakLabel}</div>
+            <div class="kpi-trend positive">${peakSub}</div>
+          </div>
+        </div>
+      `;
+    } catch (err) {
+      if (window.SlotSyncUI) {
+        SlotSyncUI.showError(kpiGrid, err.message || 'Failed to load KPIs', () => renderKPIs(range));
+      }
+      if (window.SlotSyncToast) {
+        SlotSyncToast.error(err.message || 'Failed to load KPI metrics');
+      }
+    }
+  }
+
+  function renderProvidersTable() {
+    const today = getTodayDateString();
+    providersTableBody.innerHTML = MOCK_DATA.providers.map(provider => {
+      const todayAppts = getAppointmentsForProviderDate(provider.id, today).length;
+      return `
+        <tr>
+          <td>${provider.name}</td>
+          <td>${provider.specialty}</td>
+          <td>${formatTime(provider.start_hour)}:00 - ${formatTime(provider.end_hour)}:00</td>
+          <td>${provider.slot_duration} min</td>
+          <td>${todayAppts}</td>
+          <td>
+            <button class="btn btn-ghost btn-sm" onclick="editProvider(${provider.id})" aria-label="Edit ${provider.name}">
+              <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125" /></svg>
+            </button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function renderServicesTable() {
+    servicesTableBody.innerHTML = MOCK_DATA.services.map(service => {
+      const providerNames = service.provider_ids.map(id => {
+        const p = getProviderById(id);
+        return p ? p.name : 'Unknown';
+      }).join(', ');
+      return `
+        <tr>
+          <td>${service.name}</td>
+          <td>${service.duration} min</td>
+          <td>$${service.price}</td>
+          <td>${providerNames}</td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function populateProviderFormSelects() {
+    const startHour = document.getElementById('providerStartHour');
+    const endHour = document.getElementById('providerEndHour');
+    for (let h = 0; h <= 23; h++) {
+      const val = String(h).padStart(2, '0');
+      const label = `${val}:00`;
+      startHour.innerHTML += `<option value="${h}">${label}</option>`;
+      endHour.innerHTML += `<option value="${h}">${label}</option>`;
+    }
+  }
+
+  function openProviderModal() {
+    providerForm.reset();
+    document.getElementById('providerModalTitle').textContent = 'Add Provider';
+    saveProviderBtn.textContent = 'Add Provider';
+    providerModal.classList.add('active');
+  }
+
+  function closeProviderModalFn() {
+    providerModal.classList.remove('active');
+  }
+
+  function saveProvider() {
+    const name = document.getElementById('providerName').value.trim();
+    const specialty = document.getElementById('providerSpecialty').value.trim();
+    const startHour = parseInt(document.getElementById('providerStartHour').value, 10);
+    const endHour = parseInt(document.getElementById('providerEndHour').value, 10);
+    const slotDuration = parseInt(document.getElementById('providerSlotDuration').value, 10);
+
+    if (!name || !specialty || isNaN(startHour) || isNaN(endHour) || isNaN(slotDuration)) {
+      showAdminAlert('warning', 'Missing Fields', 'Please fill in all required fields');
+      return;
+    }
+
+    if (endHour <= startHour) {
+      showAdminAlert('warning', 'Invalid Hours', 'End hour must be after start hour');
+      return;
+    }
+
+    const newProvider = {
+      id: Math.max(...MOCK_DATA.providers.map(p => p.id)) + 1,
+      name,
+      specialty,
+      start_hour: startHour,
+      end_hour: endHour,
+      slot_duration: slotDuration,
+      color: '#' + Math.floor(Math.random() * 16777215).toString(16).padStart(6, '0'),
+    };
+
+    MOCK_DATA.providers.push(newProvider);
+    showAdminAlert('success', 'Provider Added', `${name} has been added as a ${specialty} provider`);
+    closeProviderModalFn();
+    renderProvidersTable();
+    renderKPIs();
+  }
+
+  function exportToCSV(data, filename) {
+    if (data.length === 0) {
+      showAdminAlert('warning', 'No Data', 'No data to export');
+      return;
+    }
+
+    const headers = Object.keys(data[0]);
+    const csvContent = [
+      headers.join(','),
+      ...data.map(row => headers.map(h => {
+        const val = row[h];
+        if (val === null || val === undefined) return '';
+        if (typeof val === 'string' && val.includes(',')) return `"${val}"`;
+        return val;
+      }).join(',')),
+    ].join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(link.href);
+    showAdminAlert('success', 'Export Complete', `${filename} downloaded`);
+  }
+
+  addProviderBtn.addEventListener('click', openProviderModal);
+  closeProviderModal.addEventListener('click', closeProviderModalFn);
+  cancelProviderModal.addEventListener('click', closeProviderModalFn);
+  saveProviderBtn.addEventListener('click', saveProvider);
+
+  exportAppointmentsBtn.addEventListener('click', () => {
+    const exportData = MOCK_DATA.appointments.map(a => ({
+      ID: a.id,
+      Provider: getProviderById(a.provider_id)?.name || 'Unknown',
+      Patient: a.client_name,
+      Email: a.client_email,
+      Date: a.date,
+      Time: a.time_slot,
+      Status: a.status,
+      Service: getServiceById(a.service_id)?.name || 'Unknown',
+    }));
+    exportToCSV(exportData, 'appointments.csv');
+  });
+
+  exportProvidersBtn.addEventListener('click', () => {
+    const exportData = MOCK_DATA.providers.map(p => ({
+      ID: p.id,
+      Name: p.name,
+      Specialty: p.specialty,
+      Start_Hour: p.start_hour,
+      End_Hour: p.end_hour,
+      Slot_Duration: p.slot_duration,
+    }));
+    exportToCSV(exportData, 'providers.csv');
+  });
+
+  exportServicesBtn.addEventListener('click', () => {
+    const exportData = MOCK_DATA.services.map(s => ({
+      ID: s.id,
+      Name: s.name,
+      Duration_Minutes: s.duration,
+      Price: s.price,
+      Provider_IDs: s.provider_ids.join(';'),
+    }));
+    exportToCSV(exportData, 'services.csv');
+  });
+
+  window.editProvider = function () {
+    showAdminAlert('info', 'Coming Soon', 'Provider editing will be available in a future update');
+  };
+
+  populateProviderFormSelects();
+  renderKPIs();
+  renderProvidersTable();
+  renderServicesTable();
+})();
