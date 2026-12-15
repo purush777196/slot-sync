@@ -223,6 +223,15 @@
         if (isUrgent) {
           card.style.borderLeft = '3px solid var(--danger, #ef4444)';
         }
+        const nextAction =
+          status === 'Expected'
+            ? { label: 'Check-In', target: 'Waiting', btnClass: 'btn-primary' }
+            : status === 'Waiting'
+              ? { label: 'Start Session', target: 'In-Session', btnClass: 'btn-primary' }
+              : status === 'In-Session'
+                ? { label: 'Finish', target: 'Completed', btnClass: 'btn-success', confirm: true }
+                : null;
+
         card.innerHTML = `
           <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 6px;">
             <strong style="font-size: 0.95rem;">${escapeHtml(appt.client_name || '-')}</strong>
@@ -234,10 +243,73 @@
           </div>
           <div style="font-size: 0.85rem;">${escapeHtml(appt.provider_name || '-')}</div>
           <div style="font-size: 0.8rem; color: var(--text-muted, #64748b);">${escapeHtml(appt.service_name || '-')}</div>
+          ${
+            nextAction
+              ? `<div style="margin-top: 10px;">
+                  <button type="button" class="btn ${nextAction.btnClass} btn-sm queue-action-btn"
+                    data-id="${escapeHtml(appt.id)}"
+                    data-target="${escapeHtml(nextAction.target)}"
+                    data-confirm="${nextAction.confirm ? 'true' : 'false'}"
+                    aria-label="${escapeHtml(nextAction.label)} for ${escapeHtml(appt.client_name || 'client')}">
+                    ${escapeHtml(nextAction.label)}
+                  </button>
+                </div>`
+              : ''
+          }
         `;
+        const actionBtn = card.querySelector('.queue-action-btn');
+        if (actionBtn) {
+          actionBtn.addEventListener('click', () => handleQueueTransition(actionBtn));
+        }
         listEl.appendChild(card);
       });
     });
+  }
+
+  function notify(type, message) {
+    if (typeof window.showToast === 'function') {
+      window.showToast(message, type);
+    } else if (type === 'error') {
+      showError(message);
+    }
+  }
+
+  async function handleQueueTransition(button) {
+    if (button.disabled) return;
+
+    const id = button.dataset.id;
+    const targetStatus = button.dataset.target;
+    const needsConfirm = button.dataset.confirm === 'true';
+
+    if (needsConfirm && !window.confirm('Mark this session as Completed?')) {
+      return;
+    }
+
+    const originalText = button.textContent.trim();
+    button.disabled = true;
+    button.textContent = 'Updating...';
+
+    try {
+      const data = await window.SlotSyncAPI.patch(`/api/appointments/${encodeURIComponent(id)}/queue`, {
+        queueStatus: targetStatus,
+      });
+
+      if (data && data.appointment && data.appointment.queue_status === targetStatus) {
+        const idx = allAppointments.findIndex((a) => String(a.id) === String(id));
+        if (idx !== -1) {
+          allAppointments[idx] = { ...allAppointments[idx], ...data.appointment };
+        }
+        renderQueueColumns();
+        renderScheduleTable();
+        notify('success', `Moved to ${targetStatus}`);
+      } else {
+        await loadSchedule();
+      }
+    } catch (err) {
+      button.disabled = false;
+      button.textContent = originalText;
+      notify('error', err.message || 'Failed to update queue status.');
+    }
   }
 
   async function loadSchedule() {
