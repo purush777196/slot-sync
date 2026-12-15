@@ -428,35 +428,53 @@ router.get('/appointments/:id', (req, res, next) => {
   }
 });
 
-// PUT /api/appointments/:id/cancel - Cancel an appointment
-router.put('/appointments/:id/cancel', (req, res, next) => {
+const cancelAppointment = db.transaction((id, reason) => {
+  const appointment = db.prepare('SELECT * FROM appointments WHERE id = ?').get(id);
+  if (!appointment) throw new AppError('Appointment not found', 404);
+  if (appointment.status === 'Cancelled') {
+    throw new AppError('Appointment is already cancelled', 400);
+  }
+  if (appointment.status === 'Completed') {
+    throw new AppError('Completed appointments cannot be cancelled', 400);
+  }
+  if (appointment.status !== 'Confirmed') {
+    throw new AppError('Only confirmed appointments can be cancelled', 400);
+  }
+
+  // The queue_status constraint has no Cancelled value. Preserve the last queue state.
+  const notes = [appointment.notes, `Cancellation reason: ${reason}`].filter(Boolean).join('\n');
+  db.prepare("UPDATE appointments SET status = 'Cancelled', notes = ? WHERE id = ?").run(notes, id);
+
+  const message = `Appointment ${appointment.booking_code} on ${appointment.date} at ${appointment.time_slot} was cancelled. Reason: ${reason}`;
+  db.prepare(
+    `INSERT INTO notifications (appointment_id, recipient, type, message, status)
+     VALUES (?, ?, 'Cancellation', ?, 'Sent')`
+  ).run(id, appointment.client_email, message);
+
+  return db.prepare(
+    `SELECT a.*, p.name AS provider_name, s.name AS service_name
+     FROM appointments a
+     JOIN providers p ON a.provider_id = p.id
+     LEFT JOIN services s ON a.service_id = s.id
+     WHERE a.id = ?`
+  ).get(id);
+});
+
+function handleCancellation(req, res, next) {
   try {
-    const id = parseInt(req.params.id, 10);
-    if (isNaN(id)) throw new AppError('Invalid appointment ID', 400);
-
-    const appointment = db.prepare('SELECT id, status FROM appointments WHERE id = ?').get(id);
-    if (!appointment) {
-      throw new AppError('Appointment not found', 404);
+    const id = parsePositiveInt(req.params.id, 'appointment id');
+    const reason = req.body?.reason;
+    if (reason != null && typeof reason !== 'string') {
+      throw new AppError('Cancellation reason must be a string', 400);
     }
-
-    if (appointment.status === 'Cancelled') {
-      throw new AppError('Appointment already cancelled', 400);
-    }
-
-    db.prepare('UPDATE appointments SET status = ? WHERE id = ?').run('Cancelled', id);
-
-    const updated = db.prepare(
-      `SELECT a.*, p.name as provider_name, s.name as service_name
-       FROM appointments a
-       JOIN providers p ON a.provider_id = p.id
-       JOIN services s ON a.service_id = s.id
-       WHERE a.id = ?`
-    ).get(id);
-
-    res.json({ appointment: updated });
+    const appointment = cancelAppointment.immediate(id, reason?.trim() || 'Cancelled by client');
+    res.json({ message: 'Appointment cancelled', appointment });
   } catch (err) {
     next(err);
   }
-});
+}
+
+router.patch('/appointments/:id/cancel', handleCancellation);
+router.put('/appointments/:id/cancel', handleCancellation);
 
 module.exports = router;
