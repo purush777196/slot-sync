@@ -130,6 +130,32 @@
     </section>
   </main>
 
+  <div class="modal-overlay" id="reschedule-booking-modal" role="dialog" aria-modal="true"
+       aria-labelledby="reschedule-title" aria-describedby="reschedule-summary">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 class="modal-title" id="reschedule-title">Reschedule appointment</h2>
+      </div>
+      <div class="modal-body">
+        <div id="reschedule-summary">
+          <code id="reschedule-code"></code>
+          <strong id="reschedule-provider"></strong>
+          <p id="reschedule-time"></p>
+        </div>
+        <div class="form-group">
+          <label for="reschedule-date" class="form-label">New date</label>
+          <input type="date" class="form-input" id="reschedule-date" required>
+        </div>
+        <h3 class="form-label" id="reschedule-slots-label">Available times</h3>
+        <div id="reschedule-slot-grid" class="slot-grid" role="group" aria-labelledby="reschedule-slots-label" aria-live="polite"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="dismiss-reschedule-btn">Cancel</button>
+        <button type="button" class="btn btn-primary" id="confirm-reschedule-btn" disabled>Confirm Reschedule</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-overlay" id="cancel-booking-modal" role="dialog" aria-modal="true"
        aria-labelledby="cancel-title" aria-describedby="cancel-summary">
     <div class="modal">

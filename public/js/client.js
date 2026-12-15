@@ -350,13 +350,17 @@
         <p>${escapeHtml(booking.service_name)} · ${escapeHtml(booking.duration_minutes)} min</p>
         <p class="lookup-time">${formatDisplayDate(booking.date)} · ${formatTimeLabel(booking.time_slot)}</p>
         <footer class="lookup-actions" data-appointment-id="${escapeHtml(booking.id)}">
-          <button type="button" class="btn btn-secondary btn-sm" disabled>Reschedule</button>
-          ${booking.status === 'Confirmed' ? '<button type="button" class="btn btn-sm cancel-action">Cancel</button>' : ''}
+          ${booking.status === 'Confirmed' ? `
+            <button type="button" class="btn btn-secondary btn-sm reschedule-action">Reschedule</button>
+            <button type="button" class="btn btn-sm cancel-action">Cancel</button>
+          ` : ''}
         </footer>
       </article>
     `).join('');
 
     lookupResults.querySelectorAll('.lookup-card').forEach((card, index) => {
+      const reschedule = card.querySelector('.reschedule-action');
+      reschedule?.addEventListener('click', () => openReschedule(bookings[index], query, reschedule));
       const button = card.querySelector('.cancel-action');
       button?.addEventListener('click', () => {
         const booking = bookings[index];
@@ -374,6 +378,108 @@
       });
     });
   }
+
+  const moveModal = document.getElementById('reschedule-booking-modal');
+  const moveDate = document.getElementById('reschedule-date');
+  const moveGrid = document.getElementById('reschedule-slot-grid');
+  const moveConfirm = document.getElementById('confirm-reschedule-btn');
+  const moveDismiss = document.getElementById('dismiss-reschedule-btn');
+  let activeMove = null;
+  let moveRequest = 0;
+
+  function openReschedule(booking, query, trigger) {
+    activeMove = { booking, query, trigger };
+    document.getElementById('reschedule-code').textContent = booking.booking_code;
+    document.getElementById('reschedule-provider').textContent = booking.provider_name;
+    document.getElementById('reschedule-time').textContent =
+      `Currently scheduled for ${formatDisplayDate(booking.date)} at ${formatTimeLabel(booking.time_slot)}`;
+    moveDate.min = getTodayDateString();
+    moveDate.value = booking.date < moveDate.min ? moveDate.min : booking.date;
+    moveModal.classList.add('active');
+    document.querySelector('main').inert = true;
+    moveDate.focus();
+    loadRescheduleSlots();
+  }
+
+  function closeReschedule(target) {
+    moveRequest++;
+    activeMove = null;
+    moveModal.classList.remove('active');
+    document.querySelector('main').inert = false;
+    target.focus();
+  }
+
+  moveDismiss.addEventListener('click', () => closeReschedule(activeMove.trigger));
+  moveModal.addEventListener('keydown', event => {
+    if (event.key === 'Escape') moveDismiss.click();
+  });
+  moveDate.addEventListener('change', loadRescheduleSlots);
+
+  async function loadRescheduleSlots() {
+    const request = ++moveRequest;
+    const { booking } = activeMove;
+    const date = moveDate.value;
+    moveConfirm.disabled = true;
+    if (!moveDate.validity.valid) {
+      window.SlotSyncUI.showEmpty('#reschedule-slot-grid', 'Choose today or a future date');
+      return;
+    }
+    window.SlotSyncUI.showLoading('#reschedule-slot-grid', 'Loading available times...');
+    try {
+      const data = await fetchProviderSlots(booking.provider_id, date, booking.service_id);
+      if (request !== moveRequest) return;
+      const slots = data.slots.filter(slot => slot.available &&
+        !(booking.date === date && booking.time_slot === slot.start));
+      if (data.isBlocked || !slots.length) {
+        window.SlotSyncUI.showEmpty('#reschedule-slot-grid',
+          data.isBlocked ? 'Provider unavailable' : 'No available times', 'Choose another date.');
+        return;
+      }
+      moveGrid.replaceChildren();
+      for (const slot of slots) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'slot-btn';
+        button.value = slot.start;
+        button.textContent = formatTimeLabel(slot.start);
+        button.setAttribute('aria-pressed', 'false');
+        button.addEventListener('click', () => {
+          const previous = moveGrid.querySelector('.is-selected');
+          previous?.classList.remove('is-selected');
+          previous?.setAttribute('aria-pressed', 'false');
+          button.classList.add('is-selected');
+          button.setAttribute('aria-pressed', 'true');
+          moveConfirm.disabled = false;
+        });
+        moveGrid.append(button);
+      }
+    } catch (err) {
+      if (request === moveRequest) window.SlotSyncUI.showError('#reschedule-slot-grid', err.message, loadRescheduleSlots);
+    }
+  }
+
+  moveConfirm.addEventListener('click', async () => {
+    const { booking, query } = activeMove;
+    const date = moveDate.value;
+    const time_slot = moveGrid.querySelector('.is-selected').value;
+    window.SlotSyncUI.setButtonLoading(moveConfirm, true, 'Rescheduling...');
+    moveDate.disabled = moveDismiss.disabled = moveGrid.inert = true;
+    try {
+      await window.SlotSyncAPI.patch(`/api/appointments/${booking.id}/reschedule`, { date, time_slot });
+      closeReschedule(lookupQuery);
+      window.SlotSyncToast.success('Appointment rescheduled!');
+      lookupQuery.value = query;
+      lookupForm.requestSubmit();
+      loadSlotsForDate(selectedTimeSlot);
+    } catch (err) {
+      window.SlotSyncToast.error(err.message);
+      loadRescheduleSlots();
+    } finally {
+      moveDate.disabled = moveDismiss.disabled = moveGrid.inert = false;
+      window.SlotSyncUI.setButtonLoading(moveConfirm, false);
+      moveConfirm.disabled = true;
+    }
+  });
 
   function closeCancelModal(focusTarget) {
     cancelModal.classList.remove('active');

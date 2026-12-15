@@ -748,6 +748,38 @@ body {
   color: color-mix(in srgb, var(--danger), var(--text) 45%);
 }
 
+#reschedule-booking-modal .modal {
+  max-width: 36rem;
+}
+
+#reschedule-slot-grid {
+  grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+  max-height: 32vh;
+  overflow-y: auto;
+  padding: .25rem;
+}
+
+#reschedule-slot-grid .ss-state-box {
+  grid-column: 1 / -1;
+}
+
+#reschedule-slot-grid .slot-btn {
+  aspect-ratio: auto;
+  color: var(--text);
+  background: var(--bg);
+}
+
+#reschedule-slot-grid .slot-btn:hover {
+  background: var(--primary-light);
+}
+
+#reschedule-slot-grid .is-selected {
+  color: white;
+  background: #1d4ed8;
+  border-color: var(--primary);
+}
+
+#reschedule-summary,
 #cancel-summary {
   display: grid;
   gap: .25rem;
@@ -759,12 +791,14 @@ body {
   overflow-wrap: anywhere;
 }
 
+#reschedule-code,
 #cancel-code {
   font-size: 1rem;
   letter-spacing: .05em;
   color: var(--text-muted);
 }
 
+#reschedule-booking-modal .modal-footer,
 #cancel-booking-modal .modal-footer {
   flex-wrap: wrap;
 }
