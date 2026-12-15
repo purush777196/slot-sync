@@ -118,7 +118,65 @@
     }
   }
 
+  const previewService = document.getElementById('preview-service-select');
+  const previewGrid = document.getElementById('provider-slot-preview-grid');
+  const previewSummary = document.getElementById('preview-slot-summary');
+  const previewDate = document.getElementById('preview-date');
+  let previewRequest = 0;
+
+  async function loadPreviewServices() {
+    try {
+      const { services } = await window.SlotSyncAPI.get('/api/services');
+      for (const service of services) {
+        previewService.add(new Option(`${service.name} · ${service.duration_minutes} min`, service.id));
+      }
+    } catch (err) {
+      window.SlotSyncToast.error(err.message);
+    }
+  }
+
+  async function loadPreview() {
+    if (!selectedProviderId) return;
+    const request = ++previewRequest;
+    const date = dateFilter.value || localDate(new Date());
+    const query = new URLSearchParams({ date, serviceId: previewService.value });
+    previewDate.dateTime = date;
+    previewDate.textContent = formatDisplayDate(date);
+    previewSummary.textContent = 'Loading…';
+    window.SlotSyncUI.showLoading(previewGrid, 'Loading client slots...');
+    try {
+      const data = await window.SlotSyncAPI.get(`/api/provider/${selectedProviderId}/slot-preview?${query}`);
+      if (request !== previewRequest) return;
+      previewSummary.textContent = data.isBlocked ? 'Date Blocked' : `${data.openCount} Open • ${data.bookedCount} Booked`;
+      if (data.isBlocked || !data.slots.length) {
+        window.SlotSyncUI.showEmpty(previewGrid,
+          data.isBlocked ? 'Date blocked' : 'No slots fit this schedule',
+          data.blockReason || 'Try another date or service.');
+        return;
+      }
+      previewGrid.innerHTML = data.slots.map(slot => {
+        const booking = slot.bookingSummary;
+        const label = slot.available ? 'Open' : `Booked • ${booking.client_name} (${booking.booking_code})`;
+        return `
+          <div class="preview-slot ${slot.available ? 'is-open' : 'is-booked'}">
+            <strong>${escapeHtml(slot.start)}–${escapeHtml(slot.end)}</strong>
+            <span>${escapeHtml(label)}</span>
+          </div>
+        `;
+      }).join('');
+    } catch (err) {
+      if (request !== previewRequest) return;
+      previewSummary.textContent = 'Unavailable';
+      window.SlotSyncUI.showError(previewGrid, err.message, loadPreview);
+    }
+  }
+
+  previewService.addEventListener('change', loadPreview);
+  document.getElementById('refresh-preview').addEventListener('click', loadPreview);
+  window.addEventListener('focus', loadPreview);
+
   function refreshDashboard() {
+    loadPreview();
     loadWeek();
     loadStats();
     return loadSchedule();
@@ -308,6 +366,7 @@
       loadWeek();
     }
     highlightDay();
+    loadPreview();
     loadStats();
     loadSchedule();
   }
@@ -357,6 +416,7 @@
       const { provider } = await window.SlotSyncAPI.patch(`/api/provider/${providerId}/schedule`, payload);
       Object.assign(providers.find(p => p.id === providerId), provider);
       showProfile(provider);
+      loadPreview();
       loadStats();
       window.SlotSyncToast.success('Schedule settings updated');
     } catch (err) {
@@ -450,6 +510,7 @@
       reason: timeOffForm.querySelector('#timeOffReason').value || 'Time Off'
     };
     timeOffData.push(newTimeOff);
+    loadPreview();
     loadWeek();
     showProviderAlert('info', 'Local time-off preview', `Time-off added for ${formatDisplayDate(newTimeOff.date)}`);
     timeOffForm.reset();
@@ -458,5 +519,6 @@
     renderTimeOffList();
   });
 
+  loadPreviewServices();
   initialize();
 })();

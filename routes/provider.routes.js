@@ -3,7 +3,65 @@ const router = express.Router();
 const db = require('../database');
 const { AppError } = require('../middleware/errorHandler');
 const { isValidDate, isValidTime, parsePositiveInt, requireFields } = require('../utils/validators');
-const { timeToMinutes, generateSlots } = require('../utils/slotEngine');
+const { timeToMinutes, generateSlots, slotsOverlap } = require('../utils/slotEngine');
+
+router.get('/:id/slot-preview', (req, res, next) => {
+  try {
+    const providerId = parsePositiveInt(req.params.id, 'provider id');
+    const { date = db.prepare("SELECT date('now', 'localtime')").pluck().get(), serviceId = '' } = req.query;
+    if (!isValidDate(date)) throw new AppError('Invalid date (YYYY-MM-DD)', 400);
+    const serviceKey = serviceId === '' ? null : parsePositiveInt(serviceId, 'serviceId');
+    const provider = db.prepare(
+      'SELECT start_hour, end_hour, slot_duration, buffer_minutes FROM providers WHERE id = ?'
+    ).get(providerId);
+    if (!provider) throw new AppError('Provider not found', 404);
+
+    let serviceDuration = null;
+    if (serviceKey) {
+      const service = db.prepare('SELECT duration_minutes FROM services WHERE id = ?').get(serviceKey);
+      if (!service) throw new AppError('Service not found', 404);
+      serviceDuration = service.duration_minutes;
+    }
+
+    const block = db.prepare('SELECT reason FROM blocked_slots WHERE provider_id = ? AND date = ?')
+      .get(providerId, date);
+    if (block) {
+      return res.json({
+        providerId, date, isBlocked: true, blockReason: block.reason,
+        openCount: 0, bookedCount: 0, totalCount: 0, slots: []
+      });
+    }
+
+    const candidates = generateSlots({
+      startHour: provider.start_hour,
+      endHour: provider.end_hour,
+      slotDuration: provider.slot_duration,
+      bufferMinutes: provider.buffer_minutes,
+      serviceDuration
+    });
+    const bookings = db.prepare(
+      `SELECT a.time_slot, a.booking_code, a.client_name, a.status, s.name AS service_name, s.duration_minutes
+       FROM appointments a LEFT JOIN services s ON s.id = a.service_id
+       WHERE a.provider_id = ? AND a.date = ? AND a.status != 'Cancelled'
+       ORDER BY a.time_slot`
+    ).all(providerId, date).map(({ time_slot, duration_minutes, ...summary }) => {
+      const start = timeToMinutes(time_slot);
+      return { start, end: start + (duration_minutes ?? provider.slot_duration), summary };
+    });
+
+    const slots = candidates.map(({ start, end, duration }) => {
+      const booking = bookings.find(b => slotsOverlap(start, end, b.start, b.end));
+      return { start, end, duration, available: !booking, bookingSummary: booking?.summary };
+    });
+    const openCount = slots.filter(slot => slot.available).length;
+    res.json({
+      providerId, date, isBlocked: false, blockReason: null,
+      openCount, bookedCount: slots.length - openCount, totalCount: slots.length, slots
+    });
+  } catch (err) {
+    next(err);
+  }
+});
 
 router.get('/:id/week-summary', (req, res, next) => {
   try {
