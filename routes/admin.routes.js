@@ -290,4 +290,75 @@ router.patch('/providers/:id/toggle', (req, res, next) => {
   }
 });
 
+// GET /api/admin/services - List all services with appointment counts
+router.get('/services', (req, res, next) => {
+  try {
+    const services = db.prepare(`
+      SELECT
+        s.id,
+        s.name,
+        s.duration_minutes,
+        s.price,
+        s.created_at,
+        COUNT(a.id) AS appointments_count
+      FROM services s
+      LEFT JOIN appointments a ON a.service_id = s.id
+      GROUP BY s.id
+      ORDER BY s.id ASC
+    `).all();
+
+    res.json({ services });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/admin/services - Create a new service
+router.post('/services', (req, res, next) => {
+  try {
+    const body = req.body || {};
+    requireFields(body, ['name', 'duration_minutes', 'price']);
+
+    if (!isNonEmptyString(body.name)) {
+      throw new AppError('Service name must be a non-empty string', 400);
+    }
+
+    const durationMinutes = parsePositiveInt(body.duration_minutes, 'duration_minutes');
+    if (durationMinutes < 5 || durationMinutes > 480) {
+      throw new AppError('duration_minutes must be between 5 and 480 minutes', 400);
+    }
+
+    const price = Number(body.price);
+    if (!Number.isFinite(price) || price < 0) {
+      throw new AppError('price must be a valid non-negative number', 400);
+    }
+
+    const result = db.prepare(`
+      INSERT INTO services (name, duration_minutes, price)
+      VALUES (?, ?, ?)
+    `).run(body.name.trim(), durationMinutes, Number(price.toFixed(2)));
+
+    const service = db.prepare('SELECT * FROM services WHERE id = ?').get(result.lastInsertRowid);
+    res.status(201).json({ service });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// DELETE /api/admin/services/:id - Delete a service
+router.delete('/services/:id', (req, res, next) => {
+  try {
+    const id = parsePositiveInt(req.params.id, 'service id');
+    const existing = db.prepare('SELECT * FROM services WHERE id = ?').get(id);
+    if (!existing) {
+      throw new AppError('Service not found', 404);
+    }
+
+    db.prepare('DELETE FROM services WHERE id = ?').run(id);
+    res.json({ deleted: true, id });
+  } catch (err) {
+    next(err);
+  }
+});
+
 module.exports = router;
