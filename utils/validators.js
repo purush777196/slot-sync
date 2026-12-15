@@ -31,6 +31,95 @@ function isValidDateRange(startDate, endDate) {
   return startDate <= endDate;
 }
 
+function isValidUUID(value) {
+  return typeof value === 'string' &&
+    /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(value);
+}
+
+function isValidSortOrder(value) {
+  return typeof value === 'string' && /^(asc|desc)$/i.test(value);
+}
+
+function isValidFileExtension(filename, allowedExtensions) {
+  if (typeof filename !== 'string' || !filename.trim() || filename.startsWith('.') || !Array.isArray(allowedExtensions)) {
+    return false;
+  }
+
+  const lastPeriod = filename.lastIndexOf('.');
+  if (lastPeriod <= 0 || lastPeriod === filename.length - 1) return false;
+
+  const extension = filename.slice(lastPeriod + 1);
+  if (!/^[a-z\d]+$/i.test(extension)) return false;
+
+  const validExtensions = allowedExtensions
+    .filter(value => typeof value === 'string')
+    .map(value => value.trim().replace(/^\./, ''))
+    .filter(value => /^[a-z\d]+$/i.test(value));
+
+  return validExtensions.some(value => value.toLowerCase() === extension.toLowerCase());
+}
+
+function isValidArray(value, allowEmpty = true) {
+  return Array.isArray(value) && (allowEmpty || value.length > 0);
+}
+
+function isValidBoolean(value) {
+  return typeof value === 'boolean';
+}
+
+function isValidBooleanString(value) {
+  return typeof value === 'string' && ['true', 'false'].includes(value.toLowerCase());
+}
+
+function isNonEmptyString(value) {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function isNegativeNumber(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value < 0;
+}
+
+function isValidCurrencyAmount(value) {
+  const amountPattern = /^\d+(?:\.\d{1,2})?$/;
+
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value <= 0) return false;
+    return Number.isInteger(value) || amountPattern.test(String(value));
+  }
+
+  return typeof value === 'string' &&
+    amountPattern.test(value) &&
+    Number(value) > 0;
+}
+
+function isValidPostalCode(value) {
+  if (typeof value === 'string') return /^[1-9]\d{5}$/.test(value);
+  return typeof value === 'number' && Number.isInteger(value) && value >= 100000 && value <= 999999;
+}
+
+function isValidJSONString(value) {
+  if (typeof value !== 'string') return false;
+
+  try {
+    JSON.parse(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isValidStringLength(value, minLength, maxLength) {
+  if (typeof value !== 'string') return false;
+  if (
+    !Number.isSafeInteger(minLength) || minLength < 0 ||
+    !Number.isSafeInteger(maxLength) || maxLength < 0 ||
+    minLength > maxLength
+  ) return false;
+
+  const length = value.trim().length;
+  return length >= minLength && length <= maxLength;
+}
+
 /**
  * Checks if a time string is valid 24-hour HH:MM format (00:00 to 23:59).
  * @param {string} timeStr - Time string in HH:MM format
@@ -40,6 +129,18 @@ function isValidTime(timeStr) {
   if (!timeStr || typeof timeStr !== 'string') return false;
   const regex = /^([01]\d|2[0-3]):([0-5]\d)$/;
   return regex.test(timeStr);
+}
+
+function isValidTimeFormat(value) {
+  return typeof value === 'string' && /^([01]\d|2[0-3]):([0-5]\d)$/.test(value);
+}
+
+function isValidTimeRange(startTime, endTime) {
+  if (!isValidTimeFormat(startTime) || !isValidTimeFormat(endTime)) return false;
+
+  const [startHour, startMinute] = startTime.split(':').map(Number);
+  const [endHour, endMinute] = endTime.split(':').map(Number);
+  return endHour > startHour || (endHour === startHour && endMinute > startMinute);
 }
 
 /**
@@ -90,6 +191,32 @@ function isStrongPassword(password) {
 }
 
 /**
+ * Checks whether a string is an HTTP or HTTPS URL with a hostname.
+ * @param {string} url - URL to validate
+ * @returns {boolean} True if valid, false otherwise
+ */
+function isValidUrl(url) {
+  if (typeof url !== 'string') return false;
+  const value = url.trim();
+  if (!value || /\s/.test(value)) return false;
+
+  try {
+    const parsed = new URL(value);
+    if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname) return false;
+
+    const hostname = parsed.hostname;
+    if (hostname.startsWith('[')) return true;
+    const domain = hostname.endsWith('.') ? hostname.slice(0, -1) : hostname;
+    return domain.length <= 253 && domain.split('.').every(label =>
+      label.length > 0 && label.length <= 63 &&
+      /^[a-z\d](?:[a-z\d-]*[a-z\d])?$/i.test(label)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Parses and validates a positive integer ID.
  * @param {string|number} value - Value to parse
  * @param {string} fieldName - Field name for error message
@@ -106,6 +233,29 @@ function parsePositiveInt(value, fieldName = 'ID') {
     throw new AppError(`Invalid ${fieldName}`, 400);
   }
   return parsed;
+}
+
+/**
+ * Parses page and limit values and calculates a safe result offset.
+ * @param {string|number|undefined} page - Requested page, defaulting to 1
+ * @param {string|number|undefined} limit - Requested page size, defaulting to 10
+ * @returns {{page: number, limit: number, offset: number}} Validated pagination values
+ * @throws {AppError} If either value is invalid, the limit exceeds 100, or the offset is unsafe
+ */
+function parsePaginationParams(page, limit) {
+  const parsedPage = page === undefined ? 1 : parsePositiveInt(page, 'page');
+  const parsedLimit = limit === undefined ? 10 : parsePositiveInt(limit, 'limit');
+
+  if (parsedLimit > 100) {
+    throw new AppError('Invalid limit', 400);
+  }
+
+  const offset = (parsedPage - 1) * parsedLimit;
+  if (!Number.isSafeInteger(offset)) {
+    throw new AppError('Invalid pagination offset', 400);
+  }
+
+  return { page: parsedPage, limit: parsedLimit, offset };
 }
 
 /**
@@ -147,11 +297,27 @@ function isPastDate(dateStr) {
 module.exports = {
   isValidDate,
   isValidDateRange,
+  isValidUUID,
+  isValidSortOrder,
+  isValidFileExtension,
+  isValidArray,
+  isValidBoolean,
+  isValidBooleanString,
+  isNonEmptyString,
+  isNegativeNumber,
+  isValidCurrencyAmount,
+  isValidPostalCode,
+  isValidJSONString,
+  isValidStringLength,
   isValidTime,
+  isValidTimeFormat,
+  isValidTimeRange,
   isValidEmail,
   isValidPhoneNumber,
   isStrongPassword,
+  isValidUrl,
   parsePositiveInt,
+  parsePaginationParams,
   requireFields,
   isPastDate,
 };
