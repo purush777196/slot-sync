@@ -21,8 +21,13 @@
   const exportAppointmentsBtn = document.getElementById('exportAppointmentsBtn');
   const exportProvidersBtn = document.getElementById('exportProvidersBtn');
   const exportServicesBtn = document.getElementById('exportServicesBtn');
+  const exportFromDate = document.getElementById('exportFromDate');
+  const exportToDate = document.getElementById('exportToDate');
+  const exportProviderFilter = document.getElementById('exportProviderFilter');
+  const exportStatusFilter = document.getElementById('exportStatusFilter');
 
   let providersCache = [];
+  let servicesCache = [];
   let editingProviderId = null;
   let currentRange = 'all';
 
@@ -198,10 +203,21 @@
     }
   }
 
+  function populateExportProviderFilter() {
+    if (!exportProviderFilter) return;
+    const prev = exportProviderFilter.value || 'all';
+    exportProviderFilter.innerHTML = '<option value="all">All Providers</option>' +
+      providersCache.map(p => `<option value="${p.id}">${p.name} (${p.specialty})</option>`).join('');
+    if (Array.from(exportProviderFilter.options).some(o => o.value === prev)) {
+      exportProviderFilter.value = prev;
+    }
+  }
+
   async function renderProvidersTable() {
     try {
       const data = await SlotSyncAPI.get('/api/admin/providers');
       providersCache = data.providers || [];
+      populateExportProviderFilter();
       if (providersCache.length === 0) {
         providersTableBody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);">No providers found</td></tr>';
         return;
@@ -241,6 +257,7 @@
     try {
       const data = await SlotSyncAPI.get('/api/admin/services');
       const services = data.services || [];
+      servicesCache = services;
       if (services.length === 0) {
         servicesTableBody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);">No services found</td></tr>';
         return;
@@ -452,39 +469,77 @@
     window.deleteService(Number(btn.dataset.deleteService), btn.dataset.serviceName || 'this service');
   });
 
-  exportAppointmentsBtn.addEventListener('click', () => {
-    const exportData = MOCK_DATA.appointments.map(a => ({
-      ID: a.id,
-      Provider: getProviderById(a.provider_id)?.name || 'Unknown',
-      Patient: a.client_name,
-      Email: a.client_email,
-      Date: a.date,
-      Time: a.time_slot,
-      Status: a.status,
-      Service: getServiceById(a.service_id)?.name || 'Unknown',
-    }));
-    exportToCSV(exportData, 'appointments.csv');
+  function downloadTextFile(content, filename, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  }
+
+  exportAppointmentsBtn.addEventListener('click', async () => {
+    const from = exportFromDate?.value || '';
+    const to = exportToDate?.value || '';
+    const providerId = exportProviderFilter?.value || 'all';
+    const status = exportStatusFilter?.value || 'all';
+
+    if (from && to && to < from) {
+      if (window.SlotSyncToast) {
+        SlotSyncToast.warning('To date must be on or after From date');
+      }
+      return;
+    }
+
+    const params = new URLSearchParams();
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    if (!from && !to) params.set('range', currentRange);
+    if (providerId && providerId !== 'all') params.set('providerId', providerId);
+    if (status && status !== 'all') params.set('status', status);
+
+    if (window.SlotSyncUI) {
+      SlotSyncUI.setButtonLoading(exportAppointmentsBtn, true, 'Exporting...');
+    }
+
+    try {
+      const csvText = await SlotSyncAPI.get(`/api/admin/export/csv?${params.toString()}`);
+      const filename = from || to ? `appointments-${from || 'start'}-to-${to || 'end'}.csv` : `appointments-${currentRange}.csv`;
+      downloadTextFile(csvText, filename, 'text/csv;charset=utf-8;');
+      if (window.SlotSyncToast) {
+        SlotSyncToast.success(`${filename} downloaded`);
+      }
+    } catch (err) {
+      if (window.SlotSyncToast) {
+        SlotSyncToast.error(err.message || 'Failed to export appointments CSV');
+      }
+    } finally {
+      if (window.SlotSyncUI) {
+        SlotSyncUI.setButtonLoading(exportAppointmentsBtn, false);
+      }
+    }
   });
 
   exportProvidersBtn.addEventListener('click', () => {
-    const exportData = MOCK_DATA.providers.map(p => ({
+    const exportData = providersCache.map(p => ({
       ID: p.id,
       Name: p.name,
       Specialty: p.specialty,
       Start_Hour: p.start_hour,
       End_Hour: p.end_hour,
       Slot_Duration: p.slot_duration,
+      Active: p.active ? 'Yes' : 'No',
     }));
     exportToCSV(exportData, 'providers.csv');
   });
 
   exportServicesBtn.addEventListener('click', () => {
-    const exportData = MOCK_DATA.services.map(s => ({
+    const exportData = servicesCache.map(s => ({
       ID: s.id,
       Name: s.name,
-      Duration_Minutes: s.duration,
+      Duration_Minutes: s.duration_minutes,
       Price: s.price,
-      Provider_IDs: s.provider_ids.join(';'),
+      Appointments: s.appointments_count ?? 0,
     }));
     exportToCSV(exportData, 'services.csv');
   });
