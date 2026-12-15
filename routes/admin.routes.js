@@ -2,6 +2,13 @@ const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const { AppError } = require('../middleware/errorHandler');
+const {
+  isNonEmptyString,
+  isValidTime,
+  isValidTimeRange,
+  parsePositiveInt,
+  requireFields,
+} = require('../utils/validators');
 
 // Admin & Analytics Routes - Member 4
 // Mounted at: /api/admin
@@ -121,6 +128,100 @@ router.get('/kpis', (req, res, next) => {
         },
       },
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+function normalizeHourTime(value) {
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 23) {
+    return `${String(value).padStart(2, '0')}:00`;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (/^\d{1,2}$/.test(trimmed)) {
+      const h = Number(trimmed);
+      if (h >= 0 && h <= 23) return `${String(h).padStart(2, '0')}:00`;
+    }
+    if (/^\d{1}:\d{2}$/.test(trimmed)) {
+      return `0${trimmed}`;
+    }
+    return trimmed;
+  }
+  return '';
+}
+
+// GET /api/admin/providers - List all providers with today's appointment count
+router.get('/providers', (req, res, next) => {
+  try {
+    const today = getIsoDateStr(0);
+    const providers = db.prepare(`
+      SELECT
+        p.id,
+        p.name,
+        p.specialty,
+        p.start_hour,
+        p.end_hour,
+        p.slot_duration,
+        p.buffer_minutes,
+        p.active,
+        p.created_at,
+        COUNT(CASE WHEN a.date = ? AND a.status != 'Cancelled' THEN 1 END) AS appointments_today
+      FROM providers p
+      LEFT JOIN appointments a ON a.provider_id = p.id
+      GROUP BY p.id
+      ORDER BY p.id ASC
+    `).all(today);
+
+    res.json({ providers });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/admin/providers - Create a new provider
+router.post('/providers', (req, res, next) => {
+  try {
+    const body = req.body || {};
+    requireFields(body, ['name', 'specialty', 'start_hour', 'end_hour', 'slot_duration']);
+
+    if (!isNonEmptyString(body.name) || !isNonEmptyString(body.specialty)) {
+      throw new AppError('Provider name and specialty must be non-empty strings', 400);
+    }
+
+    const startHour = normalizeHourTime(body.start_hour);
+    const endHour = normalizeHourTime(body.end_hour);
+    if (!isValidTime(startHour) || !isValidTime(endHour)) {
+      throw new AppError('Invalid start_hour or end_hour format (expected HH:MM)', 400);
+    }
+    if (!isValidTimeRange(startHour, endHour)) {
+      throw new AppError('end_hour must be after start_hour', 400);
+    }
+
+    const slotDuration = parsePositiveInt(body.slot_duration, 'slot_duration');
+    if (slotDuration < 5 || slotDuration > 240) {
+      throw new AppError('slot_duration must be between 5 and 240 minutes', 400);
+    }
+
+    const bufferMinutes = body.buffer_minutes !== undefined ? Number(body.buffer_minutes) : 10;
+    if (!Number.isInteger(bufferMinutes) || bufferMinutes < 0 || bufferMinutes > 60) {
+      throw new AppError('buffer_minutes must be an integer between 0 and 60', 400);
+    }
+
+    const result = db.prepare(`
+      INSERT INTO providers (name, specialty, start_hour, end_hour, slot_duration, buffer_minutes, active)
+      VALUES (?, ?, ?, ?, ?, ?, 1)
+    `).run(
+      body.name.trim(),
+      body.specialty.trim(),
+      startHour,
+      endHour,
+      slotDuration,
+      bufferMinutes
+    );
+
+    const provider = db.prepare('SELECT * FROM providers WHERE id = ?').get(result.lastInsertRowid);
+    res.status(201).json({ provider });
   } catch (err) {
     next(err);
   }
