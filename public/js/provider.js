@@ -387,9 +387,54 @@
     }
   }
 
+  const waitlistScope = document.getElementById('provider-waitlist-scope');
+  const waitlistCount = document.getElementById('provider-waitlist-count');
+  const waitlistList = document.getElementById('provider-waitlist-list');
+  let waitlistRequest = 0;
+
+  async function loadWaitlist() {
+    if (!selectedProviderId) return;
+    const request = ++waitlistRequest;
+    const upcoming = waitlistScope.value === 'upcoming';
+    const currentDate = localDate(new Date());
+    const query = upcoming ? '' : `?date=${dateFilter.value || currentDate}`;
+    waitlistCount.textContent = 'Loading…';
+    window.SlotSyncUI.showLoading('#provider-waitlist-list', 'Loading waitlist...');
+    try {
+      const { waitlist } = await window.SlotSyncAPI.get(`/api/provider/${selectedProviderId}/waitlist${query}`);
+      if (request !== waitlistRequest) return;
+      const entries = upcoming ? waitlist.filter(entry => entry.requested_date >= currentDate) : waitlist;
+      waitlistCount.textContent = `${entries.length} Waiting`;
+      if (!entries.length) {
+        window.SlotSyncUI.showEmpty('#provider-waitlist-list', 'No clients on waitlist',
+          'No waitlist requests match the selected date filter.');
+        return;
+      }
+      waitlistList.innerHTML = entries.map(entry => `
+        <article class="provider-waitlist-row">
+          <div>
+            <strong>${escapeHtml(entry.client_name)}</strong>
+            <p>${escapeHtml(entry.client_email)}</p>
+          </div>
+          <time datetime="${entry.requested_date}">${formatDisplayDate(entry.requested_date)}</time>
+          <span class="badge badge-priority-${entry.priority === 'High' ? 'high' : 'normal'}">${escapeHtml(entry.priority)}</span>
+          <span class="badge waitlist-status">${escapeHtml(entry.status)}</span>
+        </article>
+      `).join('');
+    } catch (err) {
+      if (request !== waitlistRequest) return;
+      waitlistCount.textContent = 'Unavailable';
+      window.SlotSyncUI.showError('#provider-waitlist-list', err.message, loadWaitlist);
+    }
+  }
+
+  waitlistScope.addEventListener('change', loadWaitlist);
+  window.addEventListener('focus', loadWaitlist);
+
   function selectProvider() {
     weekStrip.replaceChildren();
     selectedProviderId = Number(selector.value);
+    loadWaitlist();
     exportBtn.disabled = false;
     const provider = providers.find(p => p.id === selectedProviderId);
     showProfile(provider);
@@ -418,6 +463,7 @@
 
   function setDate(date) {
     dateFilter.value = date;
+    loadWaitlist();
     const target = date || today;
     if (!date || target < weekStart || target > shiftDate(weekStart, 6)) {
       weekStart = target;
