@@ -5,6 +5,38 @@ const { AppError } = require('../middleware/errorHandler');
 const { isValidDate, isValidTime, parsePositiveInt, requireFields } = require('../utils/validators');
 const { timeToMinutes, generateSlots, slotsOverlap } = require('../utils/slotEngine');
 
+router.get('/:id/waitlist', (req, res, next) => {
+  try {
+    const providerId = parsePositiveInt(req.params.id, 'provider id');
+    const { date = '', status = 'Waiting' } = req.query;
+    if (date !== '' && !isValidDate(date)) throw new AppError('Invalid date (YYYY-MM-DD)', 400);
+    if (!['Waiting', 'Promoted', 'Removed', 'all'].includes(status)) {
+      throw new AppError('Invalid waitlist status', 400);
+    }
+    if (!db.prepare('SELECT 1 FROM providers WHERE id = ?').get(providerId)) {
+      throw new AppError('Provider not found', 404);
+    }
+
+    const filters = ['provider_id = ?'];
+    const params = [providerId];
+    if (date) {
+      filters.push('requested_date = ?');
+      params.push(date);
+    }
+    if (status !== 'all') {
+      filters.push('status = ?');
+      params.push(status);
+    }
+    const waitlist = db.prepare(
+      `SELECT * FROM waitlist WHERE ${filters.join(' AND ')}
+       ORDER BY requested_date ASC, CASE WHEN priority = 'High' THEN 0 ELSE 1 END ASC, id ASC`
+    ).all(...params);
+    res.json({ providerId, count: waitlist.length, waitlist });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/:id/slot-preview', (req, res, next) => {
   try {
     const providerId = parsePositiveInt(req.params.id, 'provider id');

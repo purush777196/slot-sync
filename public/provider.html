@@ -111,6 +111,21 @@
       </div>
     </section>
 
+    <section class="panel" id="provider-waitlist-card" aria-labelledby="provider-waitlist-title">
+      <div class="panel-header">
+        <h2 class="panel-title" id="provider-waitlist-title">Waitlist Queue</h2>
+        <span class="badge badge-info" id="provider-waitlist-count" role="status"></span>
+        <div class="waitlist-scope">
+          <label for="provider-waitlist-scope">Scope</label>
+          <select class="form-select" id="provider-waitlist-scope">
+            <option value="selected">Selected Date</option>
+            <option value="upcoming">All Upcoming Dates</option>
+          </select>
+        </div>
+      </div>
+      <div class="panel-body" id="provider-waitlist-list"></div>
+    </section>
+
     <section class="panel" id="provider-slot-preview-card" aria-labelledby="preview-title">
       <div class="panel-header">
         <h2 class="panel-title" id="preview-title">Live Client-View Slot Preview</h2>

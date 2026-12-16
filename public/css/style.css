@@ -1511,6 +1511,55 @@ body {
   }
 }
 
+#provider-waitlist-card .panel-header {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: .75rem;
+}
+
+#provider-waitlist-card .waitlist-scope {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  margin-left: auto;
+  font-size: .875rem;
+  min-width: 0;
+}
+
+#provider-waitlist-scope { min-width: 0; }
+#provider-waitlist-count { color: var(--text); }
+
+.provider-waitlist-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 11rem 6rem 6rem;
+  gap: .75rem;
+  align-items: center;
+  justify-items: start;
+  padding: 1rem 0;
+  overflow-wrap: anywhere;
+}
+
+.provider-waitlist-row + .provider-waitlist-row { border-top: 1px solid var(--border); }
+.provider-waitlist-row p { color: var(--text-muted); font-size: .875rem; }
+.provider-waitlist-row .badge-priority-high {
+  background: var(--warning-light);
+  color: var(--text);
+  border: 1px solid var(--warning);
+  font-weight: 700;
+}
+.provider-waitlist-row .badge-priority-normal { background: var(--bg); color: var(--text); }
+.provider-waitlist-row .waitlist-status {
+  background: var(--primary-light);
+  color: var(--text);
+  border-radius: 999px;
+}
+
+@media (max-width: 768px) {
+  #provider-waitlist-card .waitlist-scope { width: 100%; }
+  .provider-waitlist-row { grid-template-columns: auto 1fr; gap: .5rem; }
+  .provider-waitlist-row :is(div, time) { grid-column: 1 / -1; }
+}
+
 #provider-slot-preview-card .panel-header,
 .preview-toolbar {
   display: flex;
