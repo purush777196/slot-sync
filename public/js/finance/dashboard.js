@@ -134,6 +134,7 @@
 
   async function initDashboard() {
     initSidebar();
+    window.SlotSyncAuth?.hydrateWorkspaceHeader('.topbar-right', '#financeSidebar');
     initThemeToggle();
     updateHealthBadge();
     setInterval(updateHealthBadge, 30000);

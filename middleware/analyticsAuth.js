@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 
-const ALLOWED_ROLES = new Set(['admin', 'analytics']);
+const ALLOWED_ROLES = new Set(['admin', 'analytics', 'analytics_manager']);
 
 /**
  * Constant-time string comparison using SHA-256 digests so differing lengths

@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 
-const WRITE_ROLES = new Set(['admin', 'finance']);
+const WRITE_ROLES = new Set(['admin', 'finance', 'finance_manager']);
 const READ_ONLY_ROLES = new Set(['finance_viewer', 'auditor']);
 
 function safeTokenEqual(provided, expected) {

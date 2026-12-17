@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Create Account - SlotSync</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/auth.css">
+  <script>
+    document.documentElement.setAttribute('data-theme', localStorage.getItem('slotsync-theme') || 'light');
+  </script>
+</head>
+<body class="auth-page">
+  <main class="auth-card">
+    <div class="auth-brand">
+      <a href="/login.html" class="auth-brand-link">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-13h2v6h-2zm0 8h2v2h-2z"/>
+        </svg>
+        <span>SlotSync</span>
+      </a>
+      <button type="button" class="btn btn-secondary btn-sm" id="authThemeBtn">Theme</button>
+    </div>
+
+    <h1 class="auth-title">Create Customer Account</h1>
+    <p class="auth-subtitle">Register for the SlotSync Client Portal to book and manage appointments.</p>
+
+    <div id="registerAlert" class="auth-error hidden" role="alert"></div>
+
+    <form id="registerForm">
+      <div class="form-group">
+        <label class="form-label" for="regFullName">Full Name *</label>
+        <input type="text" id="regFullName" class="form-input" autocomplete="name" required placeholder="Jane Doe">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="regEmail">Email Address *</label>
+        <input type="email" id="regEmail" class="form-input" autocomplete="email" required placeholder="jane@example.com">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="regPassword">Password *</label>
+        <input type="password" id="regPassword" class="form-input" autocomplete="new-password" required placeholder="Strong password">
+        <p class="password-hints">8-64 chars with uppercase, lowercase, number, and special character (no spaces).</p>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="regConfirmPassword">Confirm Password *</label>
+        <input type="password" id="regConfirmPassword" class="form-input" autocomplete="new-password" required placeholder="Re-enter password">
+      </div>
+      <button type="submit" id="registerSubmitBtn" class="btn btn-primary w-full">Create Account</button>
+    </form>
+
+    <div class="auth-footer">
+      <span>Already registered? <a href="/login.html">Sign In</a></span>
+    </div>
+  </main>
+
+  <script src="js/auth/session.js"></script>
+  <script src="js/auth/register.js"></script>
+</body>
+</html>

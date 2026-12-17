@@ -4,9 +4,29 @@
   const API_BASE = '';
   const REQUEST_TIMEOUT_MS = 10_000;
 
+  function getCookieValue(name) {
+    const prefix = `${name}=`;
+    const parts = document.cookie ? document.cookie.split(';') : [];
+    for (const part of parts) {
+      const trimmed = part.trim();
+      if (trimmed.startsWith(prefix)) {
+        return decodeURIComponent(trimmed.slice(prefix.length));
+      }
+    }
+    return '';
+  }
+
   async function request(path, options = {}) {
     const url = `${API_BASE}${path}`;
     const headers = new Headers(options.headers || {});
+    const method = (options.method || 'GET').toUpperCase();
+
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+      const csrf = getCookieValue('slotsync_csrf');
+      if (csrf && !headers.has('X-CSRF-Token')) {
+        headers.set('X-CSRF-Token', csrf);
+      }
+    }
 
     if (options.body && typeof options.body === 'object' && !(options.body instanceof FormData)) {
       headers.set('Content-Type', 'application/json');
@@ -47,6 +67,12 @@
       }
 
       if (!response.ok) {
+        if (response.status === 401 && !path.startsWith('/api/auth/') && path !== '/api/health') {
+          const current = window.location.pathname || '/index.html';
+          if (!current.endsWith('/login.html') && !current.endsWith('/register.html')) {
+            window.location.href = `/login.html?next=${encodeURIComponent(current)}`;
+          }
+        }
         const message = (data && data.error) || response.statusText || 'Request failed';
         const error = new Error(message);
         error.status = response.status;

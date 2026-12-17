@@ -1,12 +1,12 @@
 const NAV_CONFIG = [
-  { id: 'client', href: 'index.html', label: 'Client Portal', icon: 'user' },
-  { id: 'provider', href: 'provider.html', label: 'Provider Dashboard', icon: 'calendar' },
-  { id: 'reception', href: 'reception.html', label: 'Reception & Queue', icon: 'users' },
-  { id: 'admin', href: 'admin.html', label: 'Admin & Analytics', icon: 'chart' },
-  { id: 'analytics', href: 'analytics.html', label: 'Business Analytics', icon: 'chart' },
-  { id: 'finance', href: 'finance.html', label: 'Finance & Billing', icon: 'chart' },
-  { id: 'customers', href: 'customers.html', label: 'Customers (CRM)', icon: 'users' },
-  { id: 'waitlist', href: 'waitlist.html', label: 'Waitlist & Alerts', icon: 'bell' }
+  { id: 'client', href: 'index.html', label: 'Client Portal', icon: 'user', roles: ['CUSTOMER', 'PROVIDER', 'RECEPTIONIST', 'ADMIN'] },
+  { id: 'provider', href: 'provider.html', label: 'Provider Dashboard', icon: 'calendar', roles: ['PROVIDER', 'ADMIN'] },
+  { id: 'reception', href: 'reception.html', label: 'Reception & Queue', icon: 'users', roles: ['RECEPTIONIST', 'ADMIN'] },
+  { id: 'admin', href: 'admin.html', label: 'Admin & Analytics', icon: 'chart', roles: ['ADMIN'] },
+  { id: 'analytics', href: 'analytics.html', label: 'Business Analytics', icon: 'chart', roles: ['ANALYTICS_MANAGER', 'ADMIN'] },
+  { id: 'finance', href: 'finance.html', label: 'Finance & Billing', icon: 'chart', roles: ['FINANCE_MANAGER', 'ADMIN'] },
+  { id: 'customers', href: 'customers.html', label: 'Customers (CRM)', icon: 'users', roles: ['CRM_MANAGER', 'RECEPTIONIST', 'PROVIDER', 'ADMIN'] },
+  { id: 'waitlist', href: 'waitlist.html', label: 'Waitlist & Alerts', icon: 'bell', roles: ['RECEPTIONIST', 'CRM_MANAGER', 'ADMIN'] }
 ];
 
 const ICONS = {
@@ -114,6 +114,48 @@ function initStatusBadge() {
   badge.dataset.intervalId = intervalId;
 }
 
+function getCookieValue(name) {
+  const prefix = `${name}=`;
+  const parts = document.cookie ? document.cookie.split(';') : [];
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) return decodeURIComponent(trimmed.slice(prefix.length));
+  }
+  return '';
+}
+
+async function hydrateAuthenticatedNav() {
+  try {
+    const res = await fetch('/api/auth/me', { credentials: 'same-origin' });
+    if (!res.ok) return;
+    const data = await res.json();
+    const user = data?.user;
+    if (!user) return;
+
+    const roles = Array.isArray(user.roles) && user.roles.length > 0 ? user.roles : [user.role];
+    const nameEl = document.getElementById('navUserName');
+    const avatarEl = document.getElementById('navUserAvatar');
+    const roleEl = document.getElementById('navUserRole');
+    const logoutBtn = document.getElementById('navLogoutBtn');
+
+    if (nameEl) nameEl.textContent = user.fullName || user.email;
+    if (avatarEl) avatarEl.textContent = (user.fullName || user.email || 'U').trim().charAt(0).toUpperCase();
+    if (roleEl) roleEl.textContent = user.role;
+    if (logoutBtn) logoutBtn.style.display = 'inline-flex';
+
+    // Hide navigation links that the user's roles cannot access
+    document.querySelectorAll('.nav-links .nav-link[data-page]').forEach(link => {
+      const cfg = NAV_CONFIG.find(item => item.id === link.dataset.page);
+      if (cfg && cfg.roles && !roles.some(r => cfg.roles.includes(r))) {
+        const li = link.closest('li');
+        if (li) li.style.display = 'none';
+      }
+    });
+  } catch {
+    // Ignore if auth endpoint unavailable
+  }
+}
+
 function renderNavbar() {
   const currentPage = getCurrentPage();
   const navLinks = NAV_CONFIG.map(item => {
@@ -140,11 +182,13 @@ function renderNavbar() {
         <ul class="nav-links" role="menubar">
           ${navLinks}
         </ul>
-        <div class="nav-user" aria-hidden="true">
+        <div class="nav-user">
           <div class="nav-user-info">
-            <div class="nav-avatar">U</div>
-            <span>Demo User</span>
+            <div class="nav-avatar" id="navUserAvatar">U</div>
+            <span id="navUserName">Authenticated User</span>
+            <span class="badge badge-info" id="navUserRole" style="font-size:0.68rem;"></span>
           </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="navLogoutBtn" style="display:none;">Sign Out</button>
           ${createThemeToggle()}
           ${createStatusBadge()}
         </div>
@@ -155,6 +199,17 @@ function renderNavbar() {
   document.body.insertAdjacentHTML('afterbegin', navbarHTML);
   initThemeToggle();
   initStatusBadge();
+  hydrateAuthenticatedNav();
+
+  document.getElementById('navLogoutBtn')?.addEventListener('click', async () => {
+    const csrf = getCookieValue('slotsync_csrf');
+    await fetch('/api/auth/logout', {
+      method: 'POST',
+      headers: csrf ? { 'X-CSRF-Token': csrf } : {},
+      credentials: 'same-origin',
+    }).catch(() => {});
+    window.location.href = '/login.html';
+  });
 }
 
 function initNavbar() {
