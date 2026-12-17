@@ -136,6 +136,39 @@
         <div id="lookup-results" aria-live="polite"></div>
       </div>
     </section>
+
+    <section class="panel" id="clientProfilePanel" style="display: none;" aria-labelledby="clientProfileTitle">
+      <div class="panel-header">
+        <h2 class="panel-title" id="clientProfileTitle">My Profile &amp; Preferences</h2>
+      </div>
+      <div class="panel-body">
+        <form id="clientProfileForm">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="profileFullName" class="form-label">Full Name *</label>
+              <input type="text" id="profileFullName" class="form-input" required>
+            </div>
+            <div class="form-group">
+              <label for="profilePhone" class="form-label">Phone</label>
+              <input type="tel" id="profilePhone" class="form-input" placeholder="+1 555-0100">
+            </div>
+            <div class="form-group">
+              <label for="profileChannel" class="form-label">Preferred Contact Channel</label>
+              <select id="profileChannel" class="form-select">
+                <option value="email">Email</option>
+                <option value="sms">SMS</option>
+                <option value="phone">Phone</option>
+                <option value="none">Opt Out</option>
+              </select>
+            </div>
+          </div>
+          <div class="flex gap-2" style="align-items:center;justify-content:space-between;flex-wrap:wrap;">
+            <label class="form-checkbox"><input type="checkbox" id="profileEmailOptIn" checked> Receive appointment emails</label>
+            <button type="submit" class="btn btn-primary btn-sm" id="saveClientProfileBtn">Save Profile</button>
+          </div>
+        </form>
+      </div>
+    </section>
   </main>
 
   <div class="modal-overlay" id="join-waitlist-modal" role="dialog" aria-modal="true"
@@ -248,7 +281,41 @@
     </div>
   </div>
 
+  <div class="modal-overlay" id="client-feedback-modal" role="dialog" aria-modal="true" aria-labelledby="client-feedback-title">
+    <form class="modal" id="client-feedback-form">
+      <div class="modal-header">
+        <h2 class="modal-title" id="client-feedback-title">Rate Your Appointment</h2>
+      </div>
+      <div class="modal-body">
+        <p id="feedback-booking-summary" style="font-size:0.875rem;color:var(--text-muted);margin-bottom:0.75rem;"></p>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="clientFbProviderRating">Provider (1-5)</label>
+            <input type="number" id="clientFbProviderRating" class="form-input" min="1" max="5" value="5" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="clientFbServiceRating">Service (1-5)</label>
+            <input type="number" id="clientFbServiceRating" class="form-input" min="1" max="5" value="5" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="clientFbOverallRating">Overall (1-5)</label>
+            <input type="number" id="clientFbOverallRating" class="form-input" min="1" max="5" value="5" required>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="clientFbComment">Comment</label>
+          <textarea id="clientFbComment" class="form-textarea" rows="3" placeholder="Share your experience..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="dismiss-feedback-btn">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="submit-feedback-btn">Submit Feedback</button>
+      </div>
+    </form>
+  </div>
+
   <script src="js/api.js"></script>
+  <script src="js/auth/session.js"></script>
   <script src="js/toast.js"></script>
   <script src="js/ui-states.js"></script>
   <script src="js/client.js"></script>

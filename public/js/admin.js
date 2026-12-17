@@ -340,10 +340,10 @@
           <td>${provider.slot_duration} min</td>
           <td>${provider.appointments_today ?? 0}</td>
           <td style="white-space: nowrap;">
-            <button class="btn btn-ghost btn-sm" onclick="editProvider(${provider.id})" aria-label="Edit ${provider.name}">
+            <button type="button" class="btn btn-ghost btn-sm" data-edit-provider="${provider.id}" aria-label="Edit ${escapeHtml(provider.name)}">
               <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125" /></svg>
             </button>
-            <button class="btn btn-ghost btn-sm" onclick="toggleProvider(${provider.id})" aria-label="${provider.active ? 'Deactivate' : 'Activate'} ${provider.name}">
+            <button type="button" class="btn btn-ghost btn-sm" data-toggle-provider="${provider.id}" aria-label="${provider.active ? 'Deactivate' : 'Activate'} ${escapeHtml(provider.name)}">
               ${provider.active ? 'Disable' : 'Enable'}
             </button>
           </td>
@@ -528,14 +528,16 @@
     }
 
     const headers = Object.keys(data[0]);
+    const safeCell = (val) => {
+      if (val === null || val === undefined) return '';
+      let str = String(val);
+      if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
+      if (/[",\r\n]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
+      return str;
+    };
     const csvContent = [
-      headers.join(','),
-      ...data.map(row => headers.map(h => {
-        const val = row[h];
-        if (val === null || val === undefined) return '';
-        if (typeof val === 'string' && val.includes(',')) return `"${val}"`;
-        return val;
-      }).join(',')),
+      headers.map(safeCell).join(','),
+      ...data.map(row => headers.map(h => safeCell(row[h])).join(',')),
     ].join('\n');
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -578,6 +580,70 @@
     if (!btn) return;
     window.deleteService(Number(btn.dataset.deleteService), btn.dataset.serviceName || 'this service');
   });
+
+  providersTableBody.addEventListener('click', (e) => {
+    const editBtn = e.target.closest('[data-edit-provider]');
+    if (editBtn) {
+      window.editProvider(Number(editBtn.dataset.editProvider));
+      return;
+    }
+    const toggleBtn = e.target.closest('[data-toggle-provider]');
+    if (toggleBtn) {
+      window.toggleProvider(Number(toggleBtn.dataset.toggleProvider));
+    }
+  });
+
+  async function renderAdminAppointments() {
+    const tbody = document.getElementById('adminAppointmentsTableBody');
+    if (!tbody) return;
+    const search = document.getElementById('adminApptSearch')?.value?.trim() || '';
+    const status = document.getElementById('adminApptStatusFilter')?.value || 'all';
+    const qs = new URLSearchParams({ status, limit: '25' });
+    if (search) qs.set('search', search);
+    try {
+      const data = await SlotSyncAPI.get(`/api/admin/appointments?${qs.toString()}`);
+      const list = data.appointments || [];
+      tbody.innerHTML = list.length === 0
+        ? '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);">No matching appointments</td></tr>'
+        : list.map(a => `
+          <tr>
+            <td><code>${escapeHtml(a.booking_code)}</code></td>
+            <td><strong>${escapeHtml(a.client_name)}</strong><br><small>${escapeHtml(a.client_email)}</small></td>
+            <td>${escapeHtml(a.provider_name)}<br><small>${escapeHtml(a.service_name || 'Standard')}</small></td>
+            <td>${escapeHtml(a.date)} ${escapeHtml(a.time_slot)}</td>
+            <td><span class="badge badge-${a.status === 'Completed' ? 'success' : (a.status === 'Cancelled' ? 'danger' : (a.status === 'No-Show' ? 'warning' : 'info'))}">${escapeHtml(a.status)}</span></td>
+            <td>
+              <select class="form-select" data-admin-appt-status="${a.id}" style="width:auto;">
+                ${['Confirmed', 'Completed', 'Cancelled', 'No-Show'].map(st => `<option value="${st}" ${a.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+              </select>
+            </td>
+          </tr>
+        `).join('');
+
+      tbody.querySelectorAll('[data-admin-appt-status]').forEach(sel => {
+        sel.addEventListener('change', async () => {
+          try {
+            await SlotSyncAPI.patch(`/api/admin/appointments/${sel.dataset.adminApptStatus}/status`, { status: sel.value });
+            window.SlotSyncToast?.success('Appointment status updated');
+            await Promise.all([renderAdminAppointments(), refreshAnalytics()]);
+          } catch (err) {
+            window.SlotSyncToast?.error(err.message);
+            renderAdminAppointments();
+          }
+        });
+      });
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--danger);">${escapeHtml(err.message)}</td></tr>`;
+    }
+  }
+
+  let apptSearchTimer;
+  document.getElementById('adminApptSearch')?.addEventListener('input', () => {
+    clearTimeout(apptSearchTimer);
+    apptSearchTimer = setTimeout(renderAdminAppointments, 250);
+  });
+  document.getElementById('adminApptStatusFilter')?.addEventListener('change', renderAdminAppointments);
+  document.getElementById('refreshAdminApptsBtn')?.addEventListener('click', renderAdminAppointments);
 
   function downloadTextFile(content, filename, mimeType) {
     const blob = new Blob([content], { type: mimeType });
@@ -742,5 +808,6 @@
   refreshAnalytics();
   renderProvidersTable();
   renderServicesTable();
+  renderAdminAppointments();
   loadClinicSettings();
 })();

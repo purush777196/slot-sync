@@ -437,20 +437,27 @@
         <p>${escapeHtml(booking.service_name)} · ${escapeHtml(booking.duration_minutes)} min</p>
         <p class="lookup-time">${formatDisplayDate(booking.date)} · ${formatTimeLabel(booking.time_slot)}</p>
         <footer class="lookup-actions" data-appointment-id="${escapeHtml(booking.id)}">
+          <button type="button" class="btn btn-secondary btn-sm receipt-action">Receipt</button>
           ${booking.status === 'Confirmed' ? `
             <button type="button" class="btn btn-secondary btn-sm reschedule-action">Reschedule</button>
             <button type="button" class="btn btn-sm cancel-action">Cancel</button>
+          ` : ''}
+          ${booking.status === 'Completed' ? `
+            <button type="button" class="btn btn-primary btn-sm feedback-action">Leave Feedback</button>
           ` : ''}
         </footer>
       </article>
     `).join('');
 
     lookupResults.querySelectorAll('.lookup-card').forEach((card, index) => {
+      const booking = bookings[index];
+      card.querySelector('.receipt-action')?.addEventListener('click', () => showReceipt(booking));
+      const feedbackBtn = card.querySelector('.feedback-action');
+      feedbackBtn?.addEventListener('click', () => openFeedbackModal(booking, feedbackBtn));
       const reschedule = card.querySelector('.reschedule-action');
-      reschedule?.addEventListener('click', () => openReschedule(bookings[index], query, reschedule));
+      reschedule?.addEventListener('click', () => openReschedule(booking, query, reschedule));
       const button = card.querySelector('.cancel-action');
       button?.addEventListener('click', () => {
-        const booking = bookings[index];
         cancelModal.dataset.appointmentId = booking.id;
         document.getElementById('cancel-code').textContent = booking.booking_code;
         document.getElementById('cancel-provider').textContent = booking.provider_name;
@@ -462,6 +469,99 @@
         confirmBtn.onclick = () => cancelAppointment(query);
       });
     });
+  }
+
+  let currentClientUser = null;
+  let activeFeedbackBooking = null;
+  let activeFeedbackTrigger = null;
+  const feedbackModal = document.getElementById('client-feedback-modal');
+  const feedbackForm = document.getElementById('client-feedback-form');
+  const dismissFeedbackBtn = document.getElementById('dismiss-feedback-btn');
+
+  function openFeedbackModal(booking, trigger) {
+    if (!feedbackModal || !feedbackForm) return;
+    activeFeedbackBooking = booking;
+    activeFeedbackTrigger = trigger;
+    feedbackForm.reset();
+    document.getElementById('clientFbProviderRating').value = '5';
+    document.getElementById('clientFbServiceRating').value = '5';
+    document.getElementById('clientFbOverallRating').value = '5';
+    document.getElementById('feedback-booking-summary').textContent =
+      `${booking.booking_code} · ${booking.provider_name} (${booking.service_name || 'Visit'}) on ${formatDisplayDate(booking.date)}`;
+    openDialog(feedbackModal, document.getElementById('clientFbOverallRating'), dismissFeedbackBtn);
+  }
+
+  dismissFeedbackBtn?.addEventListener('click', () => {
+    hideDialog(feedbackModal);
+    activeFeedbackBooking = null;
+    activeFeedbackTrigger?.focus();
+  });
+
+  feedbackForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!activeFeedbackBooking) return;
+    const submitFbBtn = document.getElementById('submit-feedback-btn');
+    window.SlotSyncUI.setButtonLoading(submitFbBtn, true, 'Submitting...');
+    try {
+      await window.SlotSyncAPI.post('/api/feedback', {
+        appointmentId: activeFeedbackBooking.id,
+        customerId: currentClientUser?.customerId || undefined,
+        providerRating: Number(document.getElementById('clientFbProviderRating').value),
+        serviceRating: Number(document.getElementById('clientFbServiceRating').value),
+        overallRating: Number(document.getElementById('clientFbOverallRating').value),
+        comment: document.getElementById('clientFbComment').value.trim(),
+      });
+      hideDialog(feedbackModal);
+      window.SlotSyncToast.success('Thank you! Your feedback has been submitted.');
+      activeFeedbackBooking = null;
+    } catch (err) {
+      window.SlotSyncToast.error(err.message || 'Could not submit feedback');
+    } finally {
+      window.SlotSyncUI.setButtonLoading(submitFbBtn, false);
+    }
+  });
+
+  async function initClientProfile(user) {
+    const panel = document.getElementById('clientProfilePanel');
+    if (!panel || !user?.customerId) return;
+    try {
+      const [custData, prefData] = await Promise.all([
+        window.SlotSyncAPI.get(`/api/customers/${user.customerId}`),
+        window.SlotSyncAPI.get(`/api/customers/${user.customerId}/preferences`),
+      ]);
+      const c = custData.customer;
+      const p = prefData.preferences || {};
+      document.getElementById('profileFullName').value = c.fullName || user.fullName || '';
+      document.getElementById('profilePhone').value = c.phone || '';
+      document.getElementById('profileChannel').value = p.preferredChannel || 'email';
+      document.getElementById('profileEmailOptIn').checked = Boolean(p.emailOptIn !== false);
+      panel.style.display = 'block';
+
+      document.getElementById('clientProfileForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('saveClientProfileBtn');
+        window.SlotSyncUI.setButtonLoading(btn, true, 'Saving...');
+        try {
+          await Promise.all([
+            window.SlotSyncAPI.patch(`/api/customers/${user.customerId}`, {
+              fullName: document.getElementById('profileFullName').value.trim(),
+              phone: document.getElementById('profilePhone').value.trim(),
+            }),
+            window.SlotSyncAPI.patch(`/api/customers/${user.customerId}/preferences`, {
+              preferredChannel: document.getElementById('profileChannel').value,
+              emailOptIn: document.getElementById('profileEmailOptIn').checked,
+            }),
+          ]);
+          window.SlotSyncToast.success('Profile and preferences saved');
+        } catch (err) {
+          window.SlotSyncToast.error(err.message || 'Failed to save profile');
+        } finally {
+          window.SlotSyncUI.setButtonLoading(btn, false);
+        }
+      });
+    } catch {
+      // Non-fatal if customer record unavailable
+    }
   }
 
   const moveModal = document.getElementById('reschedule-booking-modal');
@@ -725,16 +825,28 @@
     window.SlotSyncUI.showLoading('#serviceSelect');
 
     try {
-      const [providers, services] = await Promise.all([
+      const [providers, services, user] = await Promise.all([
         fetchProviders(),
-        fetchServices()
+        fetchServices(),
+        window.SlotSyncAuth ? window.SlotSyncAuth.getCurrentUser() : Promise.resolve(null),
       ]);
 
+      currentClientUser = user;
       window.__cachedProviders = providers;
       window.__cachedServices = services;
 
       renderProviders(providers, true); // Update filters on initial load
       updateServiceOptions();
+
+      if (user) {
+        if (clientNameInput && !clientNameInput.value) clientNameInput.value = user.fullName || '';
+        if (clientEmailInput && !clientEmailInput.value) clientEmailInput.value = user.email || '';
+        if (lookupQuery && !lookupQuery.value && user.email) {
+          lookupQuery.value = user.email;
+          lookupForm.requestSubmit();
+        }
+        initClientProfile(user);
+      }
 
       selectedDate = today;
       datePicker.value = today;
