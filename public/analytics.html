@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Business Analytics &amp; Intelligence - SlotSync</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/analytics.css">
+  <script>
+    (function () {
+      var saved = localStorage.getItem('slotsync-theme') || 'light';
+      document.documentElement.setAttribute('data-theme', saved);
+    })();
+  </script>
+</head>
+<body class="analytics-page">
+  <div class="analytics-shell">
+    <!-- Responsive Sidebar Navigation -->
+    <aside class="analytics-sidebar" id="analyticsSidebar" aria-label="Analytics sidebar navigation">
+      <div class="sidebar-header">
+        <a href="index.html" class="nav-brand" aria-label="SlotSync Home">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-13h2v6h-2zm0 8h2v2h-2z"/>
+          </svg>
+          <span>SlotSync BI</span>
+        </a>
+        <button type="button" class="btn btn-ghost btn-sm sidebar-close-btn" id="sidebarCloseBtn" aria-label="Close navigation">&times;</button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-heading">Analytics Modules</div>
+        <nav class="sidebar-nav" aria-label="Analytics sections">
+          <a href="#overviewSection" class="sidebar-link active" data-section="overviewSection">Overview KPIs</a>
+          <a href="#appointmentsSection" class="sidebar-link" data-section="appointmentsSection">Appointments &amp; Trends</a>
+          <a href="#providersSection" class="sidebar-link" data-section="providersSection">Provider Performance</a>
+          <a href="#servicesSection" class="sidebar-link" data-section="servicesSection">Service Performance</a>
+          <a href="#customersSection" class="sidebar-link" data-section="customersSection">Customer Intelligence</a>
+          <a href="#operationsSection" class="sidebar-link" data-section="operationsSection">Operational Health</a>
+          <a href="#forecastingSection" class="sidebar-link" data-section="forecastingSection">Forecasting &amp; Insights</a>
+          <a href="#reportsSection" class="sidebar-link" data-section="reportsSection">Advanced Reports</a>
+        </nav>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-heading">SlotSync Dashboards</div>
+        <nav class="sidebar-nav" aria-label="Existing SlotSync dashboards">
+          <a href="index.html" class="sidebar-link">Client Portal</a>
+          <a href="provider.html" class="sidebar-link">Provider Dashboard</a>
+          <a href="reception.html" class="sidebar-link">Reception &amp; Queue</a>
+          <a href="admin.html" class="sidebar-link">Admin &amp; Analytics</a>
+          <a href="waitlist.html" class="sidebar-link">Waitlist &amp; Alerts</a>
+        </nav>
+      </div>
+    </aside>
+    <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+
+    <!-- Main Workspace -->
+    <div class="analytics-main">
+      <header class="analytics-topbar">
+        <div class="topbar-left">
+          <button type="button" class="btn btn-secondary btn-sm sidebar-toggle-btn" id="sidebarToggleBtn" aria-label="Open navigation" aria-expanded="false">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+            </svg>
+            Menu
+          </button>
+          <div>
+            <nav class="breadcrumbs" aria-label="Breadcrumb">
+              <a href="index.html">SlotSync</a>
+              <span aria-hidden="true">/</span>
+              <a href="admin.html">Admin</a>
+              <span aria-hidden="true">/</span>
+              <span aria-current="page">Business Analytics &amp; Intelligence</span>
+            </nav>
+            <h1 class="analytics-title">Business Analytics &amp; Intelligence</h1>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button type="button" class="btn btn-primary btn-sm" id="refreshAnalyticsBtn">Refresh Analytics</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="printReportBtn">Print Report</button>
+          <button type="button" class="nav-theme-toggle" id="analyticsThemeToggle" aria-label="Toggle theme" aria-pressed="false">
+            <span id="themeToggleLabel">Dark</span>
+          </button>
+          <div class="ss-status-badge is-checking" id="analyticsStatusBadge" role="status" aria-live="polite" title="Checking server status...">
+            <span class="ss-status-dot" aria-hidden="true">●</span>
+            <span class="ss-status-text">Checking...</span>
+          </div>
+        </div>
+      </header>
+
+      <main class="analytics-content">
+        <!-- Global Filter Bar -->
+        <section class="panel filter-panel" aria-labelledby="filtersHeading">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title" id="filtersHeading">Analytics Filters</h2>
+              <p class="filter-meta-text" id="reportTimestampText">Report timestamp: Pending load</p>
+            </div>
+            <div class="preset-group" id="datePresetGroup" role="group" aria-label="Quick date ranges">
+              <button type="button" class="btn btn-secondary btn-sm" data-preset="7d">7 Days</button>
+              <button type="button" class="btn btn-primary btn-sm" data-preset="30d">30 Days</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-preset="90d">90 Days</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-preset="mtd">Month to Date</button>
+            </div>
+          </div>
+          <div class="panel-body">
+            <form id="analyticsFiltersForm" class="analytics-filter-grid">
+              <div class="form-group">
+                <label class="form-label" for="filterStartDate">Start Date</label>
+                <input type="date" id="filterStartDate" class="form-input" required>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="filterEndDate">End Date</label>
+                <input type="date" id="filterEndDate" class="form-input" required>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="filterGroupBy">Granularity</label>
+                <select id="filterGroupBy" class="form-select">
+                  <option value="day">Daily</option>
+                  <option value="week">Weekly</option>
+                  <option value="month">Monthly</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="filterProvider">Provider</label>
+                <select id="filterProvider" class="form-select">
+                  <option value="">All Providers</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="filterService">Service</label>
+                <select id="filterService" class="form-select">
+                  <option value="">All Services</option>
+                </select>
+              </div>
+              <div class="filter-actions">
+                <button type="submit" class="btn btn-primary btn-sm" id="applyFiltersBtn">Apply</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="resetFiltersBtn">Reset</button>
+              </div>
+            </form>
+            <div class="applied-filters-summary" id="appliedFiltersSummary" aria-live="polite"></div>
+          </div>
+        </section>
+
+        <!-- Authorization Status Banner (shown when API returns 401/403) -->
+        <section class="panel auth-gate-panel hidden" id="authGatePanel" aria-live="assertive">
+          <div class="panel-body">
+            <div class="auth-gate-content">
+              <div>
+                <h2 class="panel-title">Admin Authorization Required</h2>
+                <p id="authGateMessage" class="auth-gate-message">
+                  Analytics endpoints enforce authenticated admin access and remain locked until authorization is configured.
+                </p>
+              </div>
+              <form id="analyticsAuthForm" class="auth-token-form">
+                <label for="analyticsTokenInput" class="sr-only">Admin Bearer Token</label>
+                <input type="password" id="analyticsTokenInput" class="form-input" placeholder="Enter session Bearer token (if configured)">
+                <button type="submit" class="btn btn-primary btn-sm">Authorize Session</button>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- MODULE 2: Business Overview KPIs -->
+        <section id="overviewSection" class="analytics-section" aria-labelledby="overviewHeading">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title" id="overviewHeading">Business Overview KPIs</h2>
+              <p class="section-subtitle">Operational volume, customer reach, and estimated service value (distinct from actual collected payments)</p>
+            </div>
+            <span class="badge badge-info" id="revenueNoticeBadge">Estimated Revenue Only</span>
+          </div>
+          <div id="overviewContainer"></div>
+        </section>
+
+        <!-- MODULE 3: Appointment Analytics -->
+        <section id="appointmentsSection" class="analytics-section" aria-labelledby="appointmentsHeading">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title" id="appointmentsHeading">Appointment Analytics</h2>
+              <p class="section-subtitle">Booking trends, status distribution, peak hours, weekdays, and demand heatmap</p>
+            </div>
+          </div>
+          <div id="appointmentsContainer"></div>
+        </section>
+
+        <!-- MODULE 4: Provider Performance Analytics -->
+        <section id="providersSection" class="analytics-section" aria-labelledby="providersHeading">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title" id="providersHeading">Provider Performance Analytics</h2>
+              <p class="section-subtitle">Capacity utilization from actual working hours minus blocked days, completion rates, and provider comparisons</p>
+            </div>
+          </div>
+          <div id="providersContainer"></div>
+        </section>
+
+        <!-- MODULE 5: Service Performance Analytics -->
+        <section id="servicesSection" class="analytics-section" aria-labelledby="servicesHeading">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title" id="servicesHeading">Service Performance Analytics</h2>
+              <p class="section-subtitle">Popularity rankings, estimated revenue contribution, durations, and demand trends</p>
+            </div>
+          </div>
+          <div id="servicesContainer"></div>
+        </section>
+
+        <!-- MODULE 6: Customer Intelligence -->
+        <section id="customersSection" class="analytics-section" aria-labelledby="customersHeading">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title" id="customersHeading">Customer Intelligence</h2>
+              <p class="section-subtitle">Privacy-safe aggregate retention, repeat booking behavior, segmentation, and lifetime value estimates</p>
+            </div>
+          </div>
+          <div id="customersContainer"></div>
+        </section>
+
+        <!-- MODULE 7: Operational Analytics -->
+        <section id="operationsSection" class="analytics-section" aria-labelledby="operationsHeading">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title" id="operationsHeading">Operational Analytics</h2>
+              <p class="section-subtitle">Cancellations, no-shows, waitlist demand, queue status, blocked-slot impact, and workload comparison</p>
+            </div>
+          </div>
+          <div id="operationsContainer"></div>
+        </section>
+
+        <!-- MODULE 8: Forecasting & Business Insights -->
+        <section id="forecastingSection" class="analytics-section" aria-labelledby="forecastingHeading">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title" id="forecastingHeading">Forecasting &amp; Business Insights</h2>
+              <p class="section-subtitle">Statistical 7-day and 30-day demand estimates using moving averages and seasonality</p>
+            </div>
+            <span class="badge badge-warning">Statistical Estimate</span>
+          </div>
+          <div id="forecastingContainer"></div>
+        </section>
+
+        <!-- MODULE 9: Advanced Reporting -->
+        <section id="reportsSection" class="analytics-section" aria-labelledby="reportsHeading">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title" id="reportsHeading">Advanced Reporting &amp; Exports</h2>
+              <p class="section-subtitle">Generate formula-safe CSV exports or printable management summaries for the active filters</p>
+            </div>
+          </div>
+          <div id="reportsContainer"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Existing shared helpers -->
+  <script src="js/toast.js"></script>
+  <script src="js/ui-states.js"></script>
+  <script src="js/api.js"></script>
+
+  <!-- Chart.js (with native SVG fallback inside charts.js when offline) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+
+  <!-- Modular Business Analytics scripts -->
+  <script src="js/analytics/api.js"></script>
+  <script src="js/analytics/filters.js"></script>
+  <script src="js/analytics/charts.js"></script>
+  <script src="js/analytics/overview.js"></script>
+  <script src="js/analytics/appointments.js"></script>
+  <script src="js/analytics/providers.js"></script>
+  <script src="js/analytics/services.js"></script>
+  <script src="js/analytics/customers.js"></script>
+  <script src="js/analytics/operations.js"></script>
+  <script src="js/analytics/forecasting.js"></script>
+  <script src="js/analytics/reports.js"></script>
+  <script src="js/analytics/dashboard.js"></script>
+</body>
+</html>

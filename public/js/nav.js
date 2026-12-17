@@ -3,6 +3,7 @@ const NAV_CONFIG = [
   { id: 'provider', href: 'provider.html', label: 'Provider Dashboard', icon: 'calendar' },
   { id: 'reception', href: 'reception.html', label: 'Reception & Queue', icon: 'users' },
   { id: 'admin', href: 'admin.html', label: 'Admin & Analytics', icon: 'chart' },
+  { id: 'analytics', href: 'analytics.html', label: 'Business Analytics', icon: 'chart' },
   { id: 'waitlist', href: 'waitlist.html', label: 'Waitlist & Alerts', icon: 'bell' }
 ];
 

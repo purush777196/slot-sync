@@ -26,6 +26,10 @@
 - **Waitlist & Alerts Hub (`public/waitlist.html`)**
   - Sort and filter waitlist entries by priority (`High` / `Normal`) or requested date, and toggle entry priorities.
   - Review notification outbox logs (`Confirmation`, `Reminder`, `Cancellation`, `Waitlist`), sync missing lifecycle notifications, log new notifications, and trigger batch 24-hour appointment reminders.
+- **Business Analytics & Intelligence Dashboard (`public/analytics.html`)**
+  - Role-gated executive dashboard with responsive sidebar navigation, breadcrumbs, custom date-range/provider/service filters, and interactive Chart.js visualizations (with offline SVG fallback).
+  - Covers business overview KPIs (distinguishing estimated service revenue from unavailable collected payments), appointment trends & demand heatmaps, capacity-based provider utilization, service performance, privacy-safe customer intelligence, operational health, statistical 7d/30d demand forecasts, automated business insights, printable management reports, and formula-safe CSV exports.
+  - Detailed guide: [docs/analytics-dashboard.md](docs/analytics-dashboard.md).
 - **Shared Navigation & Theme Support**
   - Persistent light/dark theme toggle (`localStorage`) and a live API/SQLite health indicator polling `/api/health`.
 
@@ -38,7 +42,7 @@
 | **Runtime** | Node.js (CommonJS) |
 | **Backend Framework** | Express (`^4.21.2`) |
 | **Database** | SQLite via `better-sqlite3` (`^13.2.0`, WAL mode, foreign keys enabled) |
-| **Frontend** | Vanilla HTML5, CSS3, and ES6+ JavaScript (Fetch API) |
+| **Frontend** | Vanilla HTML5, CSS3, and ES6+ JavaScript (Fetch API, Chart.js via CDN with SVG fallback) |
 
 ---
 
@@ -52,7 +56,7 @@ Browser (public/*.html + public/js/*.js)
    │  HTTP / JSON (same-origin Fetch via public/js/api.js)
    ▼
 Express Server (server.js)
-   ├── Static Middleware ──► public/ (5 portals + CSS/JS assets)
+   ├── Static Middleware ──► public/ (6 portals + CSS/JS assets)
    ├── Request Logger & Health Check (/api/health)
    ├── Modular Routers (routes/*.routes.js)
    │      ├── /api               ──► client.routes.js
@@ -60,12 +64,15 @@ Express Server (server.js)
    │      ├── /api/reception     ──► reception.routes.js
    │      ├── /api/admin         ──► admin.routes.js
    │      ├── /api/notifications ──► notifications.routes.js
+   │      ├── /api/analytics     ──► analytics.routes.js (admin-gated)
    │      └── /api/waitlist      ──► waitlist.routes.js (scaffold)
+   ├── Analytics Services (services/analytics/*.service.js)
    ├── Shared Utilities
    │      ├── utils/slotEngine.js   (slot generation & interval overlap checks)
-   │      └── utils/validators.js   (date, time, email, numeric & enum validation)
-   ├── Error Middleware (middleware/errorHandler.js)
-   │      └── AppError, API 404 handler, SQLite constraint mapping
+   │      ├── utils/validators.js   (date, time, email, numeric & enum validation)
+   │      └── utils/analytics/*     (dateRange, statistics, percentage, csvExport)
+   ├── Middleware (middleware/errorHandler.js, middleware/analyticsAuth.js)
+   │      └── AppError, API 404 handler, SQLite constraint mapping, analytics auth guard
    └── SQLite Database (database.js ──► slotsync.db)
 ```
 
@@ -104,6 +111,7 @@ SlotSync requires **no `.env` file** out of the box. Configuration uses built-in
 | Variable | Default | Description |
 | --- | --- | --- |
 | `PORT` | `3000` | Port the Express server listens on (defined in `server.js`) |
+| `ANALYTICS_API_TOKEN` | _(unset)_ | Optional Bearer token for `/api/analytics/*` when upstream user auth is absent; when unset, analytics endpoints fail closed with `401 Unauthorized` |
 
 To run on a custom port:
 
@@ -143,6 +151,7 @@ Once running, open any portal in your browser:
 - **Provider Dashboard:** `http://localhost:3000/provider.html`
 - **Reception & Queue Desk:** `http://localhost:3000/reception.html`
 - **Admin & Analytics:** `http://localhost:3000/admin.html`
+- **Business Analytics & Intelligence:** `http://localhost:3000/analytics.html`
 - **Waitlist & Alerts Hub:** `http://localhost:3000/waitlist.html`
 - **API Health Check:** `http://localhost:3000/api/health`
 
@@ -256,11 +265,37 @@ All API routes return JSON (except CSV export endpoints) and return `{ error, co
 
 > **Note on `/api/waitlist`:** `routes/waitlist.routes.js` is mounted at `/api/waitlist` in `server.js` as a placeholder router module and currently has no active route handlers implemented. Waitlist enrollment is handled by `POST /api/client/waitlist`, provider waitlist retrieval by `GET /api/provider/:id/waitlist`, and waitlist priority management by `/api/notifications/waitlist-priority`.
 
+### Business Analytics & Intelligence (`/api/analytics`)
+
+All endpoints enforce authenticated admin/analytics authorization (`middleware/analyticsAuth.js`) and support bounded query parameters (`startDate`, `endDate`, `providerId`, `serviceId`, `groupBy`). See [docs/analytics-dashboard.md](docs/analytics-dashboard.md) for full schemas and definitions.
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `GET` | `/api/analytics/overview` | Business overview KPIs and period-over-period growth |
+| `GET` | `/api/analytics/appointment-trends` | Daily/weekly/monthly trends, moving averages, and upcoming distribution |
+| `GET` | `/api/analytics/status-distribution` | Appointment status counts and percentages |
+| `GET` | `/api/analytics/providers` | Provider utilization, completion/cancellation rates, and revenue |
+| `GET` | `/api/analytics/services` | Service popularity, revenue, duration, and demand trends |
+| `GET` | `/api/analytics/customers` | Privacy-safe customer retention, segmentation, and CLV estimates |
+| `GET` | `/api/analytics/peak-hours` | Peak hours, busiest weekdays, and demand heatmap |
+| `GET` | `/api/analytics/utilization` | Operational efficiency, queue states, blocked-slot impact, and workload |
+| `GET` | `/api/analytics/cancellations` | Cancellation & no-show trends and reasons |
+| `GET` | `/api/analytics/waitlist` | Waitlist demand, priorities, and promotion rate |
+| `GET` | `/api/analytics/forecast` | Statistical 7-day & 30-day demand estimates and provider workload |
+| `GET` | `/api/analytics/insights` | Automated business insight cards |
+| `GET` | `/api/analytics/export` | Formula-safe CSV export (`reportType=summary\|providers\|services\|appointments`) |
+
 ---
 
 ## Testing Instructions
 
-This repository does not currently include an automated test runner or a `test` script in `package.json`. You can verify the application manually after starting the server:
+Run the automated analytics test suite (Node built-in test runner):
+
+```bash
+npm test
+```
+
+You can also verify the running server manually:
 
 1. Start the server:
    ```bash
@@ -289,12 +324,17 @@ This repository does not currently include an automated test runner or a `test` 
 
 ```text
 slot-sync/
+├── docs/
+│   └── analytics-dashboard.md   # Business Analytics & Intelligence documentation
 ├── middleware/
+│   ├── analyticsAuth.js         # Admin/analytics authorization guard
 │   └── errorHandler.js          # AppError class, API 404 handler, SQLite error mapping
 ├── public/
 │   ├── css/
+│   │   ├── analytics.css        # Business Analytics dashboard & print styles
 │   │   └── style.css            # Shared layout, component, and light/dark theme styles
 │   ├── js/
+│   │   ├── analytics/           # Modular Business Analytics frontend scripts (12 files)
 │   │   ├── admin.js             # Admin & Analytics portal logic
 │   │   ├── api.js               # Fetch wrapper (window.SlotSyncAPI) with 10s timeout
 │   │   ├── client.js            # Client Portal booking, lookup, and waitlist logic
@@ -306,18 +346,25 @@ slot-sync/
 │   │   ├── toast.js             # Toast notification helper
 │   │   └── ui-states.js         # Shared UI loading/empty/error state helpers
 │   ├── admin.html               # Admin & Analytics dashboard
+│   ├── analytics.html           # Business Analytics & Intelligence dashboard
 │   ├── index.html               # Client Portal (root page)
 │   ├── provider.html            # Provider Dashboard
 │   ├── reception.html           # Reception & Queue Desk
 │   └── waitlist.html            # Waitlist & Alerts Hub
 ├── routes/
 │   ├── admin.routes.js          # /api/admin endpoints
+│   ├── analytics.routes.js      # /api/analytics endpoints
 │   ├── client.routes.js         # /api client booking & slot endpoints
 │   ├── notifications.routes.js  # /api/notifications & waitlist priority endpoints
 │   ├── provider.routes.js       # /api/provider endpoints
 │   ├── reception.routes.js      # /api/reception endpoints
 │   └── waitlist.routes.js       # /api/waitlist router scaffold
+├── services/
+│   └── analytics/               # Modular backend analytics calculation & reporting services
+├── tests/
+│   └── analytics.test.js        # Analytics unit, security, CSV, and API integration tests
 ├── utils/
+│   ├── analytics/               # Date-range, statistics, percentage, and CSV export helpers
 │   ├── slotEngine.js            # Time conversion, slot generation, overlap detection
 │   └── validators.js            # Date, time, email, phone, and input validators
 ├── .gitignore
