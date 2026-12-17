@@ -440,21 +440,35 @@
     showProfile(provider);
     populateSettings(provider);
     saveBtn.disabled = false;
-    renderTimeOffList();
+    loadBlockedSlots();
     return refreshDashboard();
   }
 
   async function initialize() {
     window.SlotSyncUI.showLoading(schedule, 'Loading providers...');
     try {
-      const data = await window.SlotSyncAPI.get('/api/providers');
-      providers = data.providers;
+      const [data, currentUser] = await Promise.all([
+        window.SlotSyncAPI.get('/api/providers'),
+        window.SlotSyncAuth ? window.SlotSyncAuth.getCurrentUser() : Promise.resolve(null),
+      ]);
+      providers = data.providers || [];
       if (!providers.length) {
         window.SlotSyncUI.showEmpty(schedule, 'No active providers', 'No schedules are available.');
         return;
       }
-      selector.replaceChildren(...providers.map(p => new Option(`${p.name} · #${p.id}`, p.id)));
-      selector.disabled = false;
+
+      const roles = Array.isArray(currentUser?.roles) ? currentUser.roles : [currentUser?.role].filter(Boolean);
+      const isScopedProvider = Boolean(
+        currentUser && !roles.includes('ADMIN') && roles.includes('PROVIDER') && currentUser.providerId
+      );
+
+      const visibleProviders = isScopedProvider
+        ? providers.filter(p => Number(p.id) === Number(currentUser.providerId))
+        : providers;
+      const choices = visibleProviders.length ? visibleProviders : providers;
+
+      selector.replaceChildren(...choices.map(p => new Option(`${p.name} · #${p.id}`, p.id)));
+      selector.disabled = isScopedProvider;
       await selectProvider();
     } catch (err) {
       showFailure(err, initialize);
@@ -545,7 +559,7 @@
     }
   });
 
-  // Time off remains a local preview.
+  // Database-persisted blocked slots management
   const timeOffForm = document.getElementById('timeOffForm');
   const timeOffType = document.getElementById('timeOffType');
   const customRangeFields = document.getElementById('customRangeFields');
@@ -553,12 +567,6 @@
   const providerAlert = document.getElementById('providerAlert');
   const providerAlertTitle = document.getElementById('providerAlertTitle');
   const providerAlertMessage = document.getElementById('providerAlertMessage');
-  // Sample time-off data
-  const timeOffData = [
-    { id: 1, provider_id: 1, date: '2026-12-20', type: 'full', reason: 'Medical Conference' },
-    { id: 2, provider_id: 1, date: '2026-12-25', type: 'full', reason: 'Christmas Holiday' },
-    { id: 3, provider_id: 2, date: '2026-12-18', type: 'morning', reason: 'Training' },
-  ];
 
   timeOffForm.querySelector('#timeOffDate').min = today;
   timeOffForm.querySelector('#timeOffDate').value = today;
@@ -577,30 +585,46 @@
     return element.innerHTML;
   }
 
-  function renderTimeOffList() {
+  async function loadBlockedSlots() {
     if (!selectedProviderId) {
       timeOffList.innerHTML = '<p style="color: var(--text-muted); font-size: 0.875rem;">Select a provider to view time-off</p>';
       return;
     }
-    const providerTimeOff = timeOffData.filter(t => t.provider_id === selectedProviderId);
-    if (providerTimeOff.length === 0) {
-      timeOffList.innerHTML = '<p style="color: var(--text-muted); font-size: 0.875rem;">No time-off scheduled</p>';
-      return;
-    }
-    timeOffList.innerHTML = providerTimeOff.map(t => `
-      <div class="notification-item">
-        <div class="notification-icon warning">
-          <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-        </div>
-        <div class="notification-content">
-          <div class="notification-header">
-            <span class="notification-title">${formatDisplayDate(t.date)}</span>
-            <span class="notification-time">${t.type === 'full' ? 'All Day' : t.type === 'morning' ? 'Morning' : t.type === 'afternoon' ? 'Afternoon' : 'Custom'}</span>
+    try {
+      const { blockedSlots } = await window.SlotSyncAPI.get(`/api/provider/${selectedProviderId}/blocked-slots`);
+      if (!blockedSlots || blockedSlots.length === 0) {
+        timeOffList.innerHTML = '<p style="color: var(--text-muted); font-size: 0.875rem;">No blocked dates scheduled</p>';
+        return;
+      }
+      timeOffList.innerHTML = blockedSlots.map(b => `
+        <div class="notification-item">
+          <div class="notification-icon warning">
+            <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
           </div>
-          <div class="notification-message">${escapeHtml(t.reason)}</div>
+          <div class="notification-content">
+            <div class="notification-header">
+              <span class="notification-title">${formatDisplayDate(b.date)}</span>
+              <button type="button" class="btn btn-secondary btn-sm" data-unblock-id="${b.id}">Remove</button>
+            </div>
+            <div class="notification-message">${escapeHtml(b.reason || 'Time Off')}</div>
+          </div>
         </div>
-      </div>
-    `).join('');
+      `).join('');
+
+      timeOffList.querySelectorAll('[data-unblock-id]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          try {
+            await window.SlotSyncAPI.del(`/api/provider/${selectedProviderId}/blocked-slots/${btn.dataset.unblockId}`);
+            window.SlotSyncToast?.success('Blocked date removed');
+            await Promise.all([loadBlockedSlots(), loadPreview(), loadWeek(), loadStats()]);
+          } catch (err) {
+            window.SlotSyncToast?.error(err.message);
+          }
+        });
+      });
+    } catch (err) {
+      timeOffList.innerHTML = `<p style="color:var(--danger);font-size:0.875rem;">${escapeHtml(err.message)}</p>`;
+    }
   }
 
   function formatDisplayDate(dateStr) {
@@ -612,29 +636,31 @@
     customRangeFields.style.display = timeOffType.value === 'custom' ? 'grid' : 'none';
   });
 
-  timeOffForm.addEventListener('submit', (e) => {
+  timeOffForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const provider = providers.find(p => p.id === selectedProviderId);
-    if (!provider) {
+    if (!selectedProviderId) {
       showProviderAlert('warning', 'Select Provider', 'Please select a provider first');
       return;
     }
 
-    const newTimeOff = {
-      id: Date.now(),
-      provider_id: selectedProviderId,
-      date: timeOffForm.querySelector('#timeOffDate').value,
-      type: timeOffType.value,
-      reason: timeOffForm.querySelector('#timeOffReason').value || 'Time Off'
-    };
-    timeOffData.push(newTimeOff);
-    loadPreview();
-    loadWeek();
-    showProviderAlert('info', 'Local time-off preview', `Time-off added for ${formatDisplayDate(newTimeOff.date)}`);
-    timeOffForm.reset();
-    timeOffForm.querySelector('#timeOffDate').value = today;
-    customRangeFields.style.display = 'none';
-    renderTimeOffList();
+    const date = timeOffForm.querySelector('#timeOffDate').value;
+    const type = timeOffType.value;
+    const reason = timeOffForm.querySelector('#timeOffReason').value.trim() || 'Time Off';
+
+    try {
+      await window.SlotSyncAPI.post(`/api/provider/${selectedProviderId}/blocked-slots`, {
+        date,
+        type,
+        reason,
+      });
+      window.SlotSyncToast?.success(`Blocked ${formatDisplayDate(date)}`);
+      timeOffForm.reset();
+      timeOffForm.querySelector('#timeOffDate').value = today;
+      customRangeFields.style.display = 'none';
+      await Promise.all([loadBlockedSlots(), loadPreview(), loadWeek(), loadStats()]);
+    } catch (err) {
+      window.SlotSyncToast?.error(err.message || 'Failed to block date');
+    }
   });
 
   loadPreviewServices();

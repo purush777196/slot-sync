@@ -1,7 +1,7 @@
 const express = require('express');
-const router = express.Router();
-const db = require('../database');
+const defaultDb = require('../database');
 const { AppError } = require('../middleware/errorHandler');
+const { syncCustomerFromAppointment } = require('../services/crm/sync');
 const {
   isNonEmptyString,
   isValidDate,
@@ -11,6 +11,9 @@ const {
   parsePositiveInt,
   requireFields,
 } = require('../utils/validators');
+
+function createAdminRouter(db = defaultDb) {
+  const router = express.Router();
 
 // Admin & Analytics Routes - Member 4
 // Mounted at: /api/admin
@@ -467,7 +470,10 @@ router.get('/analytics/hourly', (req, res, next) => {
 
 function escapeCsvCell(value) {
   if (value === null || value === undefined) return '';
-  const str = String(value);
+  let str = String(value);
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -694,4 +700,109 @@ router.get('/backup', (req, res, next) => {
   }
 });
 
-module.exports = router;
+// GET /api/admin/appointments - Search and filter clinic appointments
+router.get('/appointments', (req, res, next) => {
+  try {
+    const status = typeof req.query.status === 'string' ? req.query.status.trim() : 'all';
+    const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+    const providerId = req.query.providerId;
+    const rawLimit = req.query.limit !== undefined ? parsePositiveInt(req.query.limit, 'limit') : 30;
+    const limit = Math.min(rawLimit, 100);
+
+    const conditions = [];
+    const params = [];
+    if (status && status !== 'all') {
+      if (!['Confirmed', 'Completed', 'Cancelled', 'No-Show'].includes(status)) {
+        throw new AppError('Invalid status filter', 400);
+      }
+      conditions.push('a.status = ?');
+      params.push(status);
+    }
+    if (providerId && providerId !== 'all') {
+      conditions.push('a.provider_id = ?');
+      params.push(parsePositiveInt(providerId, 'providerId'));
+    }
+    if (search) {
+      const term = search.replace(/[!%_]/g, '!$&');
+      conditions.push(`(a.client_name LIKE '%' || ? || '%' ESCAPE '!' COLLATE NOCASE
+        OR a.client_email LIKE '%' || ? || '%' ESCAPE '!' COLLATE NOCASE
+        OR a.booking_code LIKE '%' || ? || '%' ESCAPE '!' COLLATE NOCASE)`);
+      params.push(term, term, term);
+    }
+
+    const whereSql = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const appointments = db.prepare(`
+      SELECT a.id, a.booking_code, a.provider_id, p.name AS provider_name,
+             a.service_id, s.name AS service_name, s.price AS service_price,
+             a.client_name, a.client_email, a.date, a.time_slot, a.status, a.queue_status
+      FROM appointments a
+      JOIN providers p ON a.provider_id = p.id
+      LEFT JOIN services s ON a.service_id = s.id
+      ${whereSql}
+      ORDER BY a.date DESC, a.time_slot DESC, a.id DESC
+      LIMIT ?
+    `).all(...params, limit);
+
+    res.json({ appointments });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PATCH /api/admin/appointments/:id/status - Admin appointment status override
+router.patch('/appointments/:id/status', (req, res, next) => {
+  try {
+    const id = parsePositiveInt(req.params.id, 'appointment id');
+    const nextStatus = req.body?.status;
+    if (!['Confirmed', 'Completed', 'Cancelled', 'No-Show'].includes(nextStatus)) {
+      throw new AppError('Invalid status. Must be Confirmed, Completed, Cancelled, or No-Show', 400);
+    }
+
+    const updated = db.transaction(() => {
+      const existing = db.prepare('SELECT * FROM appointments WHERE id = ?').get(id);
+      if (!existing) throw new AppError('Appointment not found', 404);
+
+      const queueStatus = nextStatus === 'Completed' ? 'Completed' : existing.queue_status;
+      db.prepare('UPDATE appointments SET status = ?, queue_status = ? WHERE id = ?')
+        .run(nextStatus, queueStatus, id);
+
+      logAudit(
+        'APPOINTMENT_STATUS_UPDATED',
+        'appointment',
+        id,
+        `Appointment ${existing.booking_code} status changed from ${existing.status} to ${nextStatus}`,
+        req.user?.email || 'Admin'
+      );
+
+      if (existing.client_email) {
+        syncCustomerFromAppointment(db, {
+          clientName: existing.client_name,
+          clientEmail: existing.client_email,
+          activityType: `APPOINTMENT_${nextStatus.toUpperCase().replace('-', '_')}`,
+          appointmentId: id,
+          summary: `Admin marked appointment ${existing.booking_code} as ${nextStatus}`,
+          actor: req.user?.email || 'Admin',
+        });
+      }
+
+      return db.prepare(`
+        SELECT a.*, p.name AS provider_name, s.name AS service_name
+        FROM appointments a
+        JOIN providers p ON a.provider_id = p.id
+        LEFT JOIN services s ON a.service_id = s.id
+        WHERE a.id = ?
+      `).get(id);
+    })();
+
+    res.json({ appointment: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+  return router;
+}
+
+const defaultRouter = createAdminRouter(defaultDb);
+defaultRouter.createAdminRouter = createAdminRouter;
+module.exports = defaultRouter;

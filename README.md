@@ -361,11 +361,22 @@ Staff endpoints (`/api/crm/*`) enforce `requireCrmStaff`, and portal endpoints e
 
 ## Testing Instructions
 
-Run the automated analytics test suite (Node built-in test runner):
+Run the complete automated test suite (Node built-in test runner):
 
 ```bash
 npm test
 ```
+
+Additional targeted test and coverage scripts:
+
+```bash
+npm run test:unit          # Unit & frontend helper tests (tests/unit/)
+npm run test:integration   # API, cross-dashboard workflow & E2E suites
+npm run test:security      # Auth, RBAC, security regression & DB integrity suites
+npm run test:coverage      # Full suite with V8 code coverage (excludes tests/**)
+```
+
+See [docs/testing-guide.md](docs/testing-guide.md) and [docs/test-coverage-report.md](docs/test-coverage-report.md) for testing architecture, database isolation details, and coverage results.
 
 You can also verify the running server manually:
 
@@ -404,11 +415,16 @@ slot-sync/
 │   ├── crm-dashboard.md         # CRM dashboard guide & segmentation rules
 │   ├── crm-database-schema.md   # CRM SQLite schema & relationships
 │   ├── customer-management-workflows.md # CRM operational & privacy workflows
+│   ├── dashboard-integration-report.md  # Cross-dashboard integration verification report
 │   ├── finance-api.md           # Finance REST API endpoint reference
 │   ├── finance-dashboard.md     # Finance dashboard guide & calculation rules
 │   ├── finance-database-schema.md # Finance SQLite schema & constraints
+│   ├── regression-testing.md    # Regression defect fixes & security verification log
 │   ├── role-permission-matrix.md # RBAC roles, permissions & portal access matrix
-│   └── security-architecture.md # Security headers, CSRF, sessions & RBAC architecture
+│   ├── security-architecture.md # Security headers, CSRF, sessions & RBAC architecture
+│   ├── test-coverage-report.md  # Observed V8 line, branch & function coverage report
+│   ├── test-scenarios.md        # Unit, integration, security & workflow test scenarios
+│   └── testing-guide.md         # Automated testing architecture, isolation & commands
 ├── middleware/
 │   ├── analyticsAuth.js         # Admin/analytics authorization guard
 │   ├── auth.middleware.js       # Session resolution, API auth & dashboard guards
@@ -476,10 +492,16 @@ slot-sync/
 │   ├── crm/                     # Modular CRM services (profiles, segments, support, import/export)
 │   └── finance/                 # Modular backend finance, billing, ledger & reporting services
 ├── tests/
+│   ├── helpers/                 # Isolated DB, server, auth & data factory test helpers
+│   ├── integration/             # API integration tests (appointments, providers, reception, admin, billing/CRM)
+│   ├── security/                # Security regression & SQLite integrity/rollback tests
+│   ├── unit/                    # Validators, slot engine, billing math, stats & frontend helper tests
+│   ├── workflows/               # End-to-end 7-workflow cross-dashboard lifecycle suite
 │   ├── analytics.test.js        # Analytics unit, security, CSV, and API integration tests
 │   ├── auth.test.js             # Authentication, RBAC, lockout, CSRF, ownership & SQLi tests
 │   ├── crm.test.js              # CRM profiles, permissions, feedback, support & import tests
-│   └── finance.test.js          # Finance calculations, ledger, auth, and API integration tests
+│   ├── finance.test.js          # Finance calculations, ledger, auth, and API integration tests
+│   └── integration.test.js      # Live server E2E integration & regression verification suite
 ├── utils/
 │   ├── analytics/               # Date-range, statistics, percentage, and CSV export helpers
 │   ├── crm/                     # CRM validation, segment rules, stats & import helpers

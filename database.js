@@ -4,7 +4,9 @@ const { ensureFinanceSchema } = require('./services/finance/schema');
 const { ensureCrmSchema } = require('./services/crm/schema');
 const { ensureAuthSchema } = require('./services/auth/schema');
 
-const dbPath = path.join(__dirname, 'slotsync.db');
+const dbPath = process.env.SLOTSYNC_DB_PATH
+  ? path.resolve(process.env.SLOTSYNC_DB_PATH)
+  : path.join(__dirname, 'slotsync.db');
 const db = new Database(dbPath);
 
 db.pragma('journal_mode = WAL');
@@ -38,9 +40,13 @@ function ensureAnalyticsIndexes(targetDb = db) {
   `);
 }
 
-function seedCoreData() {
-  // Create providers table with exact schema
-  db.exec(`
+/**
+ * Creates idempotent core SlotSync operational tables, constraints, and indexes.
+ * @param {import('better-sqlite3').Database} [targetDb]
+ */
+function ensureCoreSchema(targetDb = db) {
+  targetDb.pragma('foreign_keys = ON');
+  targetDb.exec(`
     CREATE TABLE IF NOT EXISTS providers (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
@@ -51,22 +57,16 @@ function seedCoreData() {
       buffer_minutes INTEGER NOT NULL DEFAULT 10,
       active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
-    )
-  `);
+    );
 
-  // Create services table with exact schema
-  db.exec(`
     CREATE TABLE IF NOT EXISTS services (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
       duration_minutes INTEGER NOT NULL DEFAULT 30,
       price REAL NOT NULL DEFAULT 0,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
-    )
-  `);
+    );
 
-  // Create appointments table
-  db.exec(`
     CREATE TABLE IF NOT EXISTS appointments (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       booking_code TEXT NOT NULL UNIQUE,
@@ -80,24 +80,15 @@ function seedCoreData() {
       queue_status TEXT NOT NULL DEFAULT 'Expected' CHECK(queue_status IN ('Expected', 'Waiting', 'In-Session', 'Completed')),
       notes TEXT DEFAULT '',
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
-    )
-  `);
+    );
 
-  // Partial unique index to prevent double-booking (active appointments only)
-  db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_active_slot
     ON appointments(provider_id, date, time_slot)
-    WHERE status != 'Cancelled'
-  `);
+    WHERE status != 'Cancelled';
 
-  // Standard index for fast schedule lookups
-  db.exec(`
     CREATE INDEX IF NOT EXISTS idx_appointments_date_provider
-    ON appointments(date, provider_id)
-  `);
+    ON appointments(date, provider_id);
 
-  // Create blocked_slots table
-  db.exec(`
     CREATE TABLE IF NOT EXISTS blocked_slots (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       provider_id INTEGER NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
@@ -105,11 +96,8 @@ function seedCoreData() {
       reason TEXT DEFAULT 'Time Off',
       created_at TEXT DEFAULT CURRENT_TIMESTAMP,
       UNIQUE(provider_id, date)
-    )
-  `);
+    );
 
-  // Create waitlist table
-  db.exec(`
     CREATE TABLE IF NOT EXISTS waitlist (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       provider_id INTEGER NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
@@ -119,11 +107,8 @@ function seedCoreData() {
       priority TEXT NOT NULL DEFAULT 'Normal' CHECK(priority IN ('Normal', 'High')),
       status TEXT NOT NULL DEFAULT 'Waiting' CHECK(status IN ('Waiting', 'Promoted', 'Removed')),
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
-    )
-  `);
+    );
 
-  // Create notifications table
-  db.exec(`
     CREATE TABLE IF NOT EXISTS notifications (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       appointment_id INTEGER REFERENCES appointments(id) ON DELETE SET NULL,
@@ -132,11 +117,8 @@ function seedCoreData() {
       message TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'Sent' CHECK(status IN ('Queued', 'Sent', 'Failed')),
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
-    )
-  `);
+    );
 
-  // Create audit_logs table for admin & status change history
-  db.exec(`
     CREATE TABLE IF NOT EXISTS audit_logs (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       actor TEXT NOT NULL DEFAULT 'Admin',
@@ -145,45 +127,39 @@ function seedCoreData() {
       entity_id INTEGER,
       details TEXT NOT NULL,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
-    )
-  `);
+    );
 
-  db.exec(`
     CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at
-    ON audit_logs(created_at DESC)
-  `);
+    ON audit_logs(created_at DESC);
 
-  // Create clinic_settings singleton table
-  db.exec(`
     CREATE TABLE IF NOT EXISTS clinic_settings (
       id INTEGER PRIMARY KEY CHECK (id = 1),
       business_name TEXT NOT NULL DEFAULT 'SlotSync Clinic',
       timezone TEXT NOT NULL DEFAULT 'America/New_York',
       max_advance_days INTEGER NOT NULL DEFAULT 30,
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP
-    )
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_blocked_provider_date
+    ON blocked_slots(provider_id, date);
+
+    CREATE INDEX IF NOT EXISTS idx_waitlist_provider_date
+    ON waitlist(provider_id, requested_date, status);
   `);
 
-  const settingsCount = db.prepare('SELECT COUNT(*) as count FROM clinic_settings').get().count;
+  const settingsCount = targetDb.prepare('SELECT COUNT(*) as count FROM clinic_settings').get().count;
   if (settingsCount === 0) {
-    db.prepare(`
+    targetDb.prepare(`
       INSERT INTO clinic_settings (id, business_name, timezone, max_advance_days)
       VALUES (1, 'SlotSync Clinic', 'America/New_York', 30)
     `).run();
   }
 
-  // Indexes for common queries
-  db.exec(`
-    CREATE INDEX IF NOT EXISTS idx_blocked_provider_date
-    ON blocked_slots(provider_id, date)
-  `);
+  ensureAnalyticsIndexes(targetDb);
+}
 
-  db.exec(`
-    CREATE INDEX IF NOT EXISTS idx_waitlist_provider_date
-    ON waitlist(provider_id, requested_date, status)
-  `);
-
-  ensureAnalyticsIndexes(db);
+function seedCoreData() {
+  ensureCoreSchema(db);
 
   // Seed 4 providers matching frontend mock data (idempotent)
   const providerCount = db.prepare('SELECT COUNT(*) as count FROM providers').get().count;
@@ -349,6 +325,7 @@ ensureAuthSchema(db);
 
 console.log(`SQLite connected: ${dbPath}`);
 
+db.ensureCoreSchema = ensureCoreSchema;
 db.ensureAnalyticsIndexes = ensureAnalyticsIndexes;
 db.ensureFinanceSchema = ensureFinanceSchema;
 db.ensureCrmSchema = ensureCrmSchema;

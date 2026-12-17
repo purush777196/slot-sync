@@ -1,9 +1,12 @@
 const express = require('express');
-const router = express.Router();
-const db = require('../database');
+const defaultDb = require('../database');
 const { isValidDate, isPastDate, isValidTime, isValidEmail, parsePositiveInt } = require('../utils/validators');
-const { generateSlots, slotsOverlap } = require('../utils/slotEngine');
+const { generateSlots, slotsOverlap, timeToMinutes, minutesToTime } = require('../utils/slotEngine');
 const { AppError } = require('../middleware/errorHandler');
+const { syncCustomerFromAppointment } = require('../services/crm/sync');
+
+function createReceptionRouter(db = defaultDb) {
+  const router = express.Router();
 
 // Reception & Queue Desk Routes - Team Member: Reception Team
 // Mounted at: /api/reception
@@ -82,6 +85,9 @@ router.patch('/appointments/:id/queue', (req, res, next) => {
     if (!existing) {
       throw new AppError('Appointment not found.', 404);
     }
+    if (existing.status === 'Cancelled') {
+      throw new AppError('Cannot transition queue status of a cancelled appointment.', 400);
+    }
 
     if (existing.queue_status === queueStatus) {
       throw new AppError(`Appointment is already in '${queueStatus}' status.`, 409);
@@ -95,12 +101,27 @@ router.patch('/appointments/:id/queue', (req, res, next) => {
       );
     }
 
+    const nextApptStatus = queueStatus === 'Completed' && existing.status === 'Confirmed'
+      ? 'Completed'
+      : existing.status;
+
     const result = db.prepare(
-      'UPDATE appointments SET queue_status = ? WHERE id = ? AND queue_status = ?'
-    ).run(queueStatus, id, existing.queue_status);
+      'UPDATE appointments SET queue_status = ?, status = ? WHERE id = ? AND queue_status = ?'
+    ).run(queueStatus, nextApptStatus, id, existing.queue_status);
 
     if (result.changes === 0) {
       throw new AppError('Concurrent update conflict. Please retry.', 409);
+    }
+
+    if (existing.client_email) {
+      syncCustomerFromAppointment(db, {
+        clientName: existing.client_name,
+        clientEmail: existing.client_email,
+        activityType: nextApptStatus === 'Completed' ? 'APPOINTMENT_COMPLETED' : 'QUEUE_UPDATED',
+        appointmentId: id,
+        summary: `Appointment ${existing.booking_code} queue moved to ${queueStatus}${nextApptStatus !== existing.status ? ` (status: ${nextApptStatus})` : ''}`,
+        actor: req.user?.email || 'Reception',
+      });
     }
 
     const updated = db.prepare('SELECT * FROM appointments WHERE id = ?').get(id);
@@ -225,15 +246,13 @@ router.post('/walk-in', (req, res, next) => {
         .all(provider.slot_duration, provider.id, date);
 
       const availableSlots = slots.filter((slot) => {
-        return !existingAppts.some((appt) =>
-          slotsOverlap(
-            slot.start,
-            service.duration_minutes,
-            appt.time_slot,
-            appt.duration_minutes,
-            provider.buffer_minutes
-          )
-        );
+        const slotStartMin = timeToMinutes(slot.start);
+        const slotEndMin = slotStartMin + service.duration_minutes;
+        return !existingAppts.some((appt) => {
+          const apptStartMin = timeToMinutes(appt.time_slot);
+          const apptEndMin = apptStartMin + appt.duration_minutes + (provider.buffer_minutes || 0);
+          return slotsOverlap(slotStartMin, slotEndMin, apptStartMin, apptEndMin);
+        });
       });
 
       if (time_slot) {
@@ -259,12 +278,15 @@ router.post('/walk-in', (req, res, next) => {
       const noteParts = [];
       if (client_phone) noteParts.push(`Phone: ${String(client_phone).trim()}`);
       if (notes) noteParts.push(String(notes).trim());
+      const requestedQueue = ['Expected', 'Waiting', 'In-Session'].includes(req.body?.queue_status)
+        ? req.body.queue_status
+        : 'Waiting';
 
       const info = db
         .prepare(
           `INSERT INTO appointments
             (booking_code, provider_id, service_id, client_name, client_email, date, time_slot, status, queue_status, notes)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'Confirmed', 'Waiting', ?)`
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'Confirmed', ?, ?)`
         )
         .run(
           bookingCode,
@@ -274,8 +296,21 @@ router.post('/walk-in', (req, res, next) => {
           client_email ? client_email.trim() : '',
           date,
           assignedSlot,
+          requestedQueue,
           noteParts.join(' | ')
         );
+
+      if (client_email) {
+        syncCustomerFromAppointment(db, {
+          clientName: client_name.trim(),
+          clientEmail: client_email.trim(),
+          clientPhone: client_phone || '',
+          activityType: 'WALK_IN_BOOKED',
+          appointmentId: info.lastInsertRowid,
+          summary: `Walk-in booking ${bookingCode} with ${assignedProvider.name} on ${date} at ${assignedSlot}`,
+          actor: req.user?.email || 'Reception',
+        });
+      }
 
       return db.prepare('SELECT * FROM appointments WHERE id = ?').get(info.lastInsertRowid);
     });
@@ -301,4 +336,9 @@ router.post('/walk-in', (req, res, next) => {
 // POST /api/reception/walkin - Quick book a walk-in appointment
 // GET /api/reception/providers - List providers with today's availability
 
-module.exports = router;
+  return router;
+}
+
+const defaultRouter = createReceptionRouter(defaultDb);
+defaultRouter.createReceptionRouter = createReceptionRouter;
+module.exports = defaultRouter;

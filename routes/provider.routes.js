@@ -1,9 +1,12 @@
 const express = require('express');
-const router = express.Router();
-const db = require('../database');
+const defaultDb = require('../database');
 const { AppError } = require('../middleware/errorHandler');
-const { isValidDate, isValidTime, parsePositiveInt, requireFields } = require('../utils/validators');
+const { isValidDate, isPastDate, isValidTime, parsePositiveInt, requireFields } = require('../utils/validators');
 const { timeToMinutes, generateSlots, slotsOverlap } = require('../utils/slotEngine');
+const { syncCustomerFromAppointment } = require('../services/crm/sync');
+
+function createProviderRouter(db = defaultDb) {
+  const router = express.Router();
 
 // Enforce provider-specific resource restriction when caller is a PROVIDER with a linked providerId
 router.use((req, res, next) => {
@@ -307,7 +310,10 @@ function getRoster(providerId, { date = '', status = '', queueStatus = 'all', se
 }
 
 function csvField(value) {
-  const text = String(value ?? '');
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) {
+    text = `'${text}`;
+  }
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -352,11 +358,22 @@ const updateQueueStatus = db.transaction((id, state) => {
     ? 'Completed' : appointment.status;
   db.prepare('UPDATE appointments SET queue_status = ?, status = ? WHERE id = ?')
     .run(state, status, id);
-  return db.prepare(
+  const full = db.prepare(
     `SELECT a.*, s.name AS service_name, s.duration_minutes, s.price
      FROM appointments a LEFT JOIN services s ON s.id = a.service_id
      WHERE a.id = ?`
   ).get(id);
+  if (full?.client_email && status !== appointment.status) {
+    syncCustomerFromAppointment(db, {
+      clientName: full.client_name,
+      clientEmail: full.client_email,
+      activityType: `APPOINTMENT_${status.toUpperCase()}`,
+      appointmentId: id,
+      summary: `Appointment ${full.booking_code} marked ${status} by provider`,
+      actor: 'Provider',
+    });
+  }
+  return full;
 });
 
 router.patch('/appointments/:id/queue-status', (req, res, next) => {
@@ -391,6 +408,17 @@ const updateStatus = db.transaction((id, status, notes, reason) => {
       `INSERT INTO notifications (appointment_id, recipient, type, message, status)
        VALUES (?, ?, 'Cancellation', ?, 'Sent')`
     ).run(id, appointment.client_email, message);
+  }
+
+  if (appointment.client_email) {
+    syncCustomerFromAppointment(db, {
+      clientName: appointment.client_name,
+      clientEmail: appointment.client_email,
+      activityType: `APPOINTMENT_${status.toUpperCase()}`,
+      appointmentId: id,
+      summary: `Appointment ${appointment.booking_code} marked ${status} by provider`,
+      actor: 'Provider',
+    });
   }
 
   return db.prepare(
@@ -476,4 +504,76 @@ router.get('/:id/schedule', (req, res, next) => {
   }
 });
 
-module.exports = router;
+// GET /api/provider/:id/blocked-slots - List blocked time-off dates for a provider
+router.get('/:id/blocked-slots', (req, res, next) => {
+  try {
+    const providerId = parsePositiveInt(req.params.id, 'provider id');
+    if (!db.prepare('SELECT 1 FROM providers WHERE id = ?').get(providerId)) {
+      throw new AppError('Provider not found', 404);
+    }
+    const blockedSlots = db.prepare(`
+      SELECT id, provider_id, date, reason, created_at
+      FROM blocked_slots
+      WHERE provider_id = ?
+      ORDER BY date ASC, id ASC
+    `).all(providerId);
+    res.json({ providerId, blockedSlots });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/provider/:id/blocked-slots - Block a date in SQLite blocked_slots
+router.post('/:id/blocked-slots', (req, res, next) => {
+  try {
+    const providerId = parsePositiveInt(req.params.id, 'provider id');
+    if (!db.prepare('SELECT 1 FROM providers WHERE id = ?').get(providerId)) {
+      throw new AppError('Provider not found', 404);
+    }
+    const body = req.body || {};
+    requireFields(body, ['date']);
+    const date = String(body.date).trim();
+    if (!isValidDate(date)) throw new AppError('Invalid date format (YYYY-MM-DD)', 400);
+    if (isPastDate(date)) throw new AppError('Cannot block past dates', 400);
+
+    const existing = db.prepare('SELECT id FROM blocked_slots WHERE provider_id = ? AND date = ?').get(providerId, date);
+    if (existing) {
+      throw new AppError('This date is already blocked for the selected provider', 409);
+    }
+
+    const typeLabel = typeof body.type === 'string' && body.type.trim() ? `[${body.type.trim()}] ` : '';
+    const reason = typeof body.reason === 'string' && body.reason.trim()
+      ? `${typeLabel}${body.reason.trim()}`.slice(0, 200)
+      : `${typeLabel}Time Off`;
+
+    const info = db.prepare(`
+      INSERT INTO blocked_slots (provider_id, date, reason)
+      VALUES (?, ?, ?)
+    `).run(providerId, date, reason);
+
+    const blockedSlot = db.prepare('SELECT * FROM blocked_slots WHERE id = ?').get(info.lastInsertRowid);
+    res.status(201).json({ blockedSlot });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// DELETE /api/provider/:id/blocked-slots/:blockId - Remove a blocked date
+router.delete('/:id/blocked-slots/:blockId', (req, res, next) => {
+  try {
+    const providerId = parsePositiveInt(req.params.id, 'provider id');
+    const blockId = parsePositiveInt(req.params.blockId, 'block id');
+    const result = db.prepare('DELETE FROM blocked_slots WHERE id = ? AND provider_id = ?').run(blockId, providerId);
+    if (!result.changes) throw new AppError('Blocked date not found', 404);
+    res.json({ deleted: true, id: blockId });
+  } catch (err) {
+    next(err);
+  }
+});
+
+  return router;
+}
+
+const defaultRouter = createProviderRouter(defaultDb);
+defaultRouter.createProviderRouter = createProviderRouter;
+module.exports = defaultRouter;

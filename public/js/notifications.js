@@ -172,6 +172,7 @@
       });
       const data = await SlotSyncAPI.get(`/api/notifications/waitlist-priority?${params.toString()}`);
       const entries = data.entries || [];
+      waitlistEntriesCache = entries;
 
       if (entries.length === 0) {
         if (waitlistTable) waitlistTable.style.display = 'none';
@@ -195,6 +196,8 @@
             })
           : '—';
 
+        const canPromote = entry.status === 'Waiting';
+
         return `
           <tr>
             <td class="waitlist-position">${index + 1}</td>
@@ -202,8 +205,8 @@
             <td>${escapeHtml(entry.client_email)}</td>
             <td>${escapeHtml(entry.provider_name)}</td>
             <td>${escapeHtml(dateLabel)}</td>
-            <td>—</td>
-            <td>—</td>
+            <td>Any open</td>
+            <td>Standard</td>
             <td>
               <button type="button" class="badge badge-${priorityClass}" data-toggle-priority="${entry.id}" title="Click to toggle Normal/High priority" style="border: none; cursor: pointer;">
                 ${escapeHtml(entry.priority)}
@@ -211,10 +214,11 @@
             </td>
             <td><span class="badge badge-${statusClass}">${escapeHtml(entry.status)}</span></td>
             <td>—</td>
-            <td>
+            <td style="white-space:nowrap;">
               <button type="button" class="btn btn-ghost btn-sm" data-toggle-priority="${entry.id}">
                 ${isHigh ? 'Set Normal' : 'Mark High'}
               </button>
+              ${canPromote ? `<button type="button" class="btn btn-success btn-sm" data-promote-waitlist="${entry.id}">Promote</button>` : ''}
             </td>
           </tr>
         `;
@@ -255,13 +259,171 @@
     waitlistPrioritySort.addEventListener('change', renderPriorityWaitlist);
   }
 
+  let waitlistEntriesCache = [];
+  let promotingEntry = null;
+
+  async function openAddWaitlistModal() {
+    const modal = document.getElementById('waitlistModal');
+    const form = document.getElementById('waitlistForm');
+    const providerSel = document.getElementById('wlProvider');
+    const serviceSel = document.getElementById('wlService');
+    const dateInput = document.getElementById('wlPreferredDate');
+    const timeSel = document.getElementById('wlPreferredTime');
+    if (!modal || !form) return;
+
+    form.reset();
+    const today = new Date().toISOString().slice(0, 10);
+    if (dateInput) {
+      dateInput.min = today;
+      dateInput.value = today;
+    }
+
+    try {
+      const [pData, sData] = await Promise.all([
+        SlotSyncAPI.get('/api/providers'),
+        SlotSyncAPI.get('/api/services'),
+      ]);
+      if (providerSel) {
+        providerSel.innerHTML = '<option value="">Select provider</option>' +
+          (pData.providers || []).map(p => `<option value="${p.id}">${escapeHtml(p.name)} (${escapeHtml(p.specialty)})</option>`).join('');
+      }
+      if (serviceSel) {
+        serviceSel.innerHTML = '<option value="">Select service</option>' +
+          (sData.services || []).map(s => `<option value="${s.id}">${escapeHtml(s.name)} ($${Number(s.price).toFixed(2)})</option>`).join('');
+      }
+      if (timeSel) {
+        timeSel.innerHTML = '<option value="">Next available</option>';
+      }
+    } catch (err) {
+      window.SlotSyncToast?.error(err.message || 'Failed to load providers/services');
+    }
+
+    modal.classList.add('active');
+  }
+
+  async function loadWaitlistModalSlots() {
+    const providerId = document.getElementById('wlProvider')?.value;
+    const date = document.getElementById('wlPreferredDate')?.value;
+    const serviceId = document.getElementById('wlService')?.value;
+    const timeSel = document.getElementById('wlPreferredTime');
+    if (!timeSel) return;
+    if (!providerId || !date) {
+      timeSel.innerHTML = '<option value="">Next available</option>';
+      return;
+    }
+    try {
+      const params = new URLSearchParams({ providerId, date });
+      if (serviceId) params.set('serviceId', serviceId);
+      const data = await SlotSyncAPI.get(`/api/slots?${params.toString()}`);
+      const slots = (data.slots || []).filter(s => s.available);
+      timeSel.innerHTML = '<option value="">Next available</option>' +
+        slots.map(s => `<option value="${escapeHtml(s.start)}">${escapeHtml(s.start)}</option>`).join('');
+    } catch {
+      timeSel.innerHTML = '<option value="">Next available</option>';
+    }
+  }
+
+  async function handleSaveWaitlist() {
+    const name = document.getElementById('wlPatientName')?.value?.trim() || '';
+    const email = document.getElementById('wlPatientEmail')?.value?.trim() || '';
+    const providerId = Number(document.getElementById('wlProvider')?.value || 0);
+    const requestedDate = document.getElementById('wlPreferredDate')?.value || '';
+    if (!name || !email || !providerId || !requestedDate) {
+      window.SlotSyncToast?.warning('Please fill in Patient Name, Email, Provider, and Preferred Date');
+      return;
+    }
+    const saveBtn = document.getElementById('saveWaitlistBtn');
+    if (window.SlotSyncUI && saveBtn) SlotSyncUI.setButtonLoading(saveBtn, true, 'Saving...');
+    try {
+      await SlotSyncAPI.post('/api/notifications/waitlist', {
+        provider_id: providerId,
+        client_name: name,
+        client_email: email,
+        requested_date: requestedDate,
+        priority: 'Normal',
+      });
+      document.getElementById('waitlistModal')?.classList.remove('active');
+      window.SlotSyncToast?.success(`${name} added to waitlist`);
+      await Promise.all([renderPriorityWaitlist(), renderNotifications(getCurrentFilters())]);
+    } catch (err) {
+      window.SlotSyncToast?.error(err.message || 'Failed to add to waitlist');
+    } finally {
+      if (window.SlotSyncUI && saveBtn) SlotSyncUI.setButtonLoading(saveBtn, false);
+    }
+  }
+
+  async function openPromoteWaitlistModal(waitlistId) {
+    const entry = waitlistEntriesCache.find(e => e.id === waitlistId);
+    if (!entry) return;
+    promotingEntry = entry;
+    const modal = document.getElementById('promoteModal');
+    const body = document.getElementById('promoteModalBody');
+    if (!modal || !body) return;
+
+    let slotsHtml = '<option value="">Auto-pick earliest open slot</option>';
+    try {
+      const slotRes = await SlotSyncAPI.get(`/api/slots?providerId=${entry.provider_id}&date=${encodeURIComponent(entry.requested_date)}`);
+      const open = (slotRes.slots || []).filter(s => s.available);
+      if (open.length) {
+        slotsHtml += open.map(s => `<option value="${escapeHtml(s.start)}">${escapeHtml(s.start)} - ${escapeHtml(s.end)}</option>`).join('');
+      }
+    } catch {
+      // Keep default auto-pick option
+    }
+
+    body.innerHTML = `
+      <p style="margin-bottom:0.75rem;">Promote waitlist entry to a confirmed booking:</p>
+      <dl style="display:grid;grid-template-columns:auto 1fr;gap:0.4rem 1rem;font-size:0.875rem;margin-bottom:0.75rem;">
+        <dt style="color:var(--text-muted);">Client:</dt><dd><strong>${escapeHtml(entry.client_name)}</strong> (${escapeHtml(entry.client_email)})</dd>
+        <dt style="color:var(--text-muted);">Provider:</dt><dd>${escapeHtml(entry.provider_name)}</dd>
+        <dt style="color:var(--text-muted);">Date:</dt><dd>${escapeHtml(entry.requested_date)}</dd>
+      </dl>
+      <label class="form-label" for="promoteTimeSlotSelect">Time Slot</label>
+      <select id="promoteTimeSlotSelect" class="form-select">${slotsHtml}</select>
+    `;
+    modal.classList.add('active');
+  }
+
+  async function confirmPromoteWaitlist() {
+    if (!promotingEntry) return;
+    const confirmBtn = document.getElementById('confirmPromoteBtn');
+    const chosenSlot = document.getElementById('promoteTimeSlotSelect')?.value || '';
+    if (window.SlotSyncUI && confirmBtn) SlotSyncUI.setButtonLoading(confirmBtn, true, 'Promoting...');
+    try {
+      const res = await SlotSyncAPI.post(`/api/notifications/waitlist/${promotingEntry.id}/promote`, chosenSlot ? { time_slot: chosenSlot } : {});
+      document.getElementById('promoteModal')?.classList.remove('active');
+      promotingEntry = null;
+      window.SlotSyncToast?.success(`Promoted to appointment ${res.appointment?.booking_code || ''}`);
+      await Promise.all([renderPriorityWaitlist(), renderNotifications(getCurrentFilters())]);
+    } catch (err) {
+      window.SlotSyncToast?.error(err.message || 'Failed to promote waitlist entry');
+    } finally {
+      if (window.SlotSyncUI && confirmBtn) SlotSyncUI.setButtonLoading(confirmBtn, false);
+    }
+  }
+
   if (waitlistTableBody) {
     waitlistTableBody.addEventListener('click', (e) => {
+      const promoteBtn = e.target.closest('[data-promote-waitlist]');
+      if (promoteBtn) {
+        openPromoteWaitlistModal(Number(promoteBtn.dataset.promoteWaitlist));
+        return;
+      }
       const btn = e.target.closest('[data-toggle-priority]');
       if (!btn) return;
       toggleWaitlistPriority(Number(btn.dataset.togglePriority));
     });
   }
+
+  document.getElementById('addWaitlistBtn')?.addEventListener('click', openAddWaitlistModal);
+  document.getElementById('closeWaitlistModal')?.addEventListener('click', () => document.getElementById('waitlistModal')?.classList.remove('active'));
+  document.getElementById('cancelWaitlistModal')?.addEventListener('click', () => document.getElementById('waitlistModal')?.classList.remove('active'));
+  document.getElementById('saveWaitlistBtn')?.addEventListener('click', handleSaveWaitlist);
+  document.getElementById('wlProvider')?.addEventListener('change', loadWaitlistModalSlots);
+  document.getElementById('wlPreferredDate')?.addEventListener('change', loadWaitlistModalSlots);
+  document.getElementById('closePromoteModal')?.addEventListener('click', () => document.getElementById('promoteModal')?.classList.remove('active'));
+  document.getElementById('cancelPromoteModal')?.addEventListener('click', () => document.getElementById('promoteModal')?.classList.remove('active'));
+  document.getElementById('confirmPromoteBtn')?.addEventListener('click', confirmPromoteWaitlist);
 
   window.SlotSyncNotifications = {
     refresh: (filters) => renderNotifications(filters || getCurrentFilters()),

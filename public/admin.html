@@ -226,6 +226,40 @@
       </div>
     </section>
 
+    <section class="panel" aria-labelledby="adminAppointmentsTitle" id="adminAppointmentsPanel" style="margin-top: 1.5rem;">
+      <div class="panel-header">
+        <h2 class="panel-title" id="adminAppointmentsTitle">Appointment Management</h2>
+        <div class="panel-actions" style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+          <input type="search" id="adminApptSearch" class="form-input" placeholder="Search booking code or client..." style="width:210px;">
+          <select id="adminApptStatusFilter" class="form-select" style="width:auto;">
+            <option value="all">All Statuses</option>
+            <option value="Confirmed">Confirmed</option>
+            <option value="Completed">Completed</option>
+            <option value="Cancelled">Cancelled</option>
+            <option value="No-Show">No-Show</option>
+          </select>
+          <button type="button" id="refreshAdminApptsBtn" class="btn btn-secondary btn-sm">Refresh</button>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="table-container">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Client</th>
+                <th>Provider / Service</th>
+                <th>Date &amp; Time</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="adminAppointmentsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
     <section class="panel" aria-labelledby="auditLogTitle" style="margin-top: 1.5rem;">
       <div class="panel-header">
         <h2 class="panel-title" id="auditLogTitle">Recent Activity / Audit Log</h2>
@@ -384,7 +418,6 @@
   </div>
 
   <script src="js/api.js"></script>
-  <script src="js/mock-data.js"></script>
   <script src="js/admin.js"></script>
   <script src="js/admin-security.js"></script>
 </body>

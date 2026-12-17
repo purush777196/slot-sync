@@ -1,12 +1,14 @@
 const express = require('express');
-const router = express.Router();
-const db = require('../database');
+const defaultDb = require('../database');
 const { isValidDate, isPastDate, requireFields, parsePositiveInt, isValidTime, isValidEmail } = require('../utils/validators');
 const { AppError } = require('../middleware/errorHandler');
 const { generateSlots, slotsOverlap, timeToMinutes, minutesToTime } = require('../utils/slotEngine');
+const { syncCustomerFromAppointment } = require('../services/crm/sync');
 const { createRequireAuth } = require('../middleware/auth.middleware');
 
-const requireClientAuth = createRequireAuth(db);
+function createClientRouter(db = defaultDb) {
+  const router = express.Router();
+  const requireClientAuth = createRequireAuth(db);
 
 function isPrivilegedBookingStaff(user) {
   const roles = Array.isArray(user?.roles) ? user.roles : [String(user?.role || '').toUpperCase()];
@@ -400,6 +402,16 @@ router.post('/appointments', requireClientAuth, (req, res, next) => {
 
       const result = stmt.run(bookingCode, providerIdInt, serviceIdInt, date, time_slot, client_name, client_email, notes || null);
 
+      syncCustomerFromAppointment(db, {
+        clientName: client_name,
+        clientEmail: client_email,
+        clientPhone: client_phone || '',
+        activityType: 'APPOINTMENT_BOOKED',
+        appointmentId: result.lastInsertRowid,
+        summary: `Booked appointment ${bookingCode} on ${date} at ${time_slot}`,
+        actor: req.user?.email || 'ClientPortal',
+      });
+
       // Insert confirmation notification
       const notifStmt = db.prepare(
         `INSERT INTO notifications (appointment_id, recipient, type, message, status)
@@ -545,6 +557,15 @@ const rescheduleAppointment = db.transaction((id, date, timeSlot) => {
      VALUES (?, ?, 'Confirmation', ?, 'Sent')`
   ).run(id, appointment.client_email, message);
 
+  syncCustomerFromAppointment(db, {
+    clientName: appointment.client_name,
+    clientEmail: appointment.client_email,
+    activityType: 'APPOINTMENT_RESCHEDULED',
+    appointmentId: id,
+    summary: message,
+    actor: 'ClientPortal',
+  });
+
   return { ...updated, provider_name: appointment.provider_name, service_name: appointment.service_name };
 });
 
@@ -590,6 +611,15 @@ const cancelAppointment = db.transaction((id, reason) => {
      VALUES (?, ?, 'Cancellation', ?, 'Sent')`
   ).run(id, appointment.client_email, message);
 
+  syncCustomerFromAppointment(db, {
+    clientName: appointment.client_name,
+    clientEmail: appointment.client_email,
+    activityType: 'APPOINTMENT_CANCELLED',
+    appointmentId: id,
+    summary: message,
+    actor: 'ClientPortal',
+  });
+
   return db.prepare(
     `SELECT a.*, p.name AS provider_name, s.name AS service_name
      FROM appointments a
@@ -618,4 +648,9 @@ function handleCancellation(req, res, next) {
 router.patch('/appointments/:id/cancel', requireClientAuth, handleCancellation);
 router.put('/appointments/:id/cancel', requireClientAuth, handleCancellation);
 
-module.exports = router;
+  return router;
+}
+
+const defaultRouter = createClientRouter(defaultDb);
+defaultRouter.createClientRouter = createClientRouter;
+module.exports = defaultRouter;

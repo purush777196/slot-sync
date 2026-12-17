@@ -2,6 +2,8 @@
   'use strict';
 
   let allAppointments = [];
+  let cachedProviders = [];
+  let cachedServices = [];
   let sortAsc = true;
 
   function escapeHtml(value) {
@@ -167,6 +169,107 @@
       `;
       tbody.appendChild(tr);
     });
+
+    tbody.querySelectorAll('[data-booking-code]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const appt = rows.find((r) => String(r.booking_code) === String(btn.dataset.bookingCode));
+        if (appt) openDetailsModal(appt);
+      });
+    });
+  }
+
+  function renderMultiProviderGrid() {
+    const table = document.getElementById('multiProviderTable');
+    const tbody = document.getElementById('multiProviderBody');
+    if (!table || !tbody) return;
+
+    const providers = cachedProviders.length
+      ? cachedProviders
+      : Array.from(
+          allAppointments.reduce((map, a) => {
+            if (!map.has(a.provider_id)) {
+              map.set(a.provider_id, { id: a.provider_id, name: a.provider_name, specialty: a.provider_specialty || '' });
+            }
+            return map;
+          }, new Map()).values()
+        );
+
+    const thead = table.querySelector('thead');
+    if (thead && providers.length) {
+      thead.innerHTML = `<tr><th>Time</th>${providers.map((p) => `<th>${escapeHtml(p.name)}<br><small>${escapeHtml(p.specialty || '')}</small></th>`).join('')}</tr>`;
+    }
+
+    const active = allAppointments.filter((a) => a.status !== 'Cancelled');
+    const times = Array.from(new Set(active.map((a) => a.time_slot).filter(Boolean))).sort();
+    if (!times.length || !providers.length) {
+      tbody.innerHTML = `<tr><td colspan="${Math.max(2, providers.length + 1)}" style="text-align:center;color:var(--text-muted);">No scheduled slots for ${escapeHtml(getSelectedDate())}</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = times.map((timeSlot) => {
+      const cells = providers.map((p) => {
+        const appt = active.find((a) => Number(a.provider_id) === Number(p.id) && a.time_slot === timeSlot);
+        if (!appt) {
+          return '<td><span style="color: var(--text-muted, #94a3b8); font-size: 0.75rem;">Open</span></td>';
+        }
+        return `
+          <td>
+            <div class="provider-cell">
+              <div class="provider-cell-name">${escapeHtml(appt.client_name)}</div>
+              <div class="provider-cell-service">${escapeHtml(appt.service_name || 'Appointment')}</div>
+              <span class="badge ${getQueueBadgeClass(appt.queue_status)}" style="margin-top:4px;">${escapeHtml(appt.queue_status)}</span>
+            </div>
+          </td>
+        `;
+      }).join('');
+      return `<tr><td><strong>${escapeHtml(formatTime(timeSlot))}</strong></td>${cells}</tr>`;
+    }).join('');
+  }
+
+  function openDetailsModal(appt) {
+    const modal = document.getElementById('queueActionModal');
+    const body = document.getElementById('queueActionModalBody');
+    const title = document.getElementById('queueActionModalTitle');
+    const confirmBtn = document.getElementById('confirmQueueActionBtn');
+    if (!modal || !body || !confirmBtn) return;
+
+    if (title) title.textContent = `Appointment ${appt.booking_code}`;
+    body.innerHTML = `
+      <dl style="display:grid;grid-template-columns:auto 1fr;gap:0.5rem 1rem;font-size:0.875rem;">
+        <dt style="color:var(--text-muted);">Client:</dt><dd><strong>${escapeHtml(appt.client_name)}</strong> (${escapeHtml(appt.client_email || 'No email')})</dd>
+        <dt style="color:var(--text-muted);">Provider:</dt><dd>${escapeHtml(appt.provider_name)}</dd>
+        <dt style="color:var(--text-muted);">Service:</dt><dd>${escapeHtml(appt.service_name || '-')}</dd>
+        <dt style="color:var(--text-muted);">Date &amp; Time:</dt><dd>${escapeHtml(appt.date)} at ${escapeHtml(formatTime(appt.time_slot))}</dd>
+        <dt style="color:var(--text-muted);">Status:</dt><dd><span class="badge ${getStatusBadgeClass(appt.status)}">${escapeHtml(appt.status)}</span></dd>
+        <dt style="color:var(--text-muted);">Queue:</dt><dd><span class="badge ${getQueueBadgeClass(appt.queue_status)}">${escapeHtml(appt.queue_status)}</span></dd>
+        <dt style="color:var(--text-muted);">Notes:</dt><dd>${escapeHtml(appt.notes || 'None')}</dd>
+      </dl>
+    `;
+
+    const nextMap = { Expected: 'Waiting', Waiting: 'In-Session', 'In-Session': 'Completed' };
+    const nextQueue = appt.status !== 'Cancelled' ? nextMap[appt.queue_status] : null;
+    if (nextQueue) {
+      confirmBtn.style.display = 'inline-flex';
+      confirmBtn.textContent = `Advance to ${nextQueue}`;
+      confirmBtn.onclick = async () => {
+        confirmBtn.disabled = true;
+        try {
+          await window.SlotSyncAPI.patch(`/api/reception/appointments/${encodeURIComponent(appt.id)}/queue`, { queueStatus: nextQueue });
+          modal.classList.remove('active');
+          notify('success', `Moved ${appt.booking_code} to ${nextQueue}`);
+          await loadSchedule();
+        } catch (err) {
+          notify('error', err.message);
+        } finally {
+          confirmBtn.disabled = false;
+        }
+      };
+    } else {
+      confirmBtn.style.display = 'none';
+      confirmBtn.onclick = null;
+    }
+
+    modal.classList.add('active');
   }
 
   function getQueueBadgeClass(queueStatus) {
@@ -290,7 +393,7 @@
     button.textContent = 'Updating...';
 
     try {
-      const data = await window.SlotSyncAPI.patch(`/api/appointments/${encodeURIComponent(id)}/queue`, {
+      const data = await window.SlotSyncAPI.patch(`/api/reception/appointments/${encodeURIComponent(id)}/queue`, {
         queueStatus: targetStatus,
       });
 
@@ -301,6 +404,7 @@
         }
         renderQueueColumns();
         renderScheduleTable();
+        renderMultiProviderGrid();
         notify('success', `Moved to ${targetStatus}`);
       } else {
         await loadSchedule();
@@ -323,10 +427,12 @@
       populateProviderFilter(allAppointments);
       renderScheduleTable();
       renderQueueColumns();
+      renderMultiProviderGrid();
     } catch (err) {
       allAppointments = [];
       renderScheduleTable();
       renderQueueColumns();
+      renderMultiProviderGrid();
       if (err.status === 401 || err.status === 403) {
         showError('Your session has expired or you are not authorized. Please sign in again.');
       } else {
@@ -357,30 +463,101 @@
         window.SlotSyncAPI.get('/api/services'),
         window.SlotSyncAPI.get('/api/providers'),
       ]);
+      cachedServices = Array.isArray(servicesData?.services) ? servicesData.services : [];
+      cachedProviders = Array.isArray(providersData?.providers) ? providersData.providers : [];
 
-      const serviceSelect = document.getElementById('walkInModalService');
-      if (serviceSelect && Array.isArray(servicesData?.services)) {
-        serviceSelect.innerHTML = '<option value="">Select service</option>';
-        servicesData.services.forEach((svc) => {
-          const opt = document.createElement('option');
-          opt.value = svc.id;
-          opt.textContent = `${svc.name} (${svc.duration_minutes} min)`;
-          serviceSelect.appendChild(opt);
-        });
-      }
+      ['walkInModalService', 'walkInService'].forEach((elId) => {
+        const selectEl = document.getElementById(elId);
+        if (selectEl) {
+          selectEl.innerHTML = '<option value="">Select service</option>';
+          cachedServices.forEach((svc) => {
+            const opt = document.createElement('option');
+            opt.value = svc.id;
+            opt.textContent = `${svc.name} (${svc.duration_minutes} min - $${svc.price})`;
+            selectEl.appendChild(opt);
+          });
+        }
+      });
 
-      const providerSelect = document.getElementById('walkInModalProvider');
-      if (providerSelect && Array.isArray(providersData?.providers)) {
-        providerSelect.innerHTML = '<option value="">Auto-assign next available</option>';
-        providersData.providers.forEach((prov) => {
+      const modalProviderSelect = document.getElementById('walkInModalProvider');
+      if (modalProviderSelect) {
+        modalProviderSelect.innerHTML = '<option value="">Auto-assign next available</option>';
+        cachedProviders.forEach((prov) => {
           const opt = document.createElement('option');
           opt.value = prov.id;
           opt.textContent = `${prov.name} (${prov.specialty})`;
-          providerSelect.appendChild(opt);
+          modalProviderSelect.appendChild(opt);
         });
       }
+
+      const inlineProviderSelect = document.getElementById('walkInProvider');
+      if (inlineProviderSelect) {
+        inlineProviderSelect.innerHTML = '<option value="">Select provider</option>';
+        cachedProviders.forEach((prov) => {
+          const opt = document.createElement('option');
+          opt.value = prov.id;
+          opt.textContent = `${prov.name} (${prov.specialty})`;
+          inlineProviderSelect.appendChild(opt);
+        });
+      }
+      renderMultiProviderGrid();
     } catch (err) {
       showWalkInError(err.message || 'Failed to load services and providers.');
+    }
+  }
+
+  async function loadInlineWalkInSlots() {
+    const providerId = document.getElementById('walkInProvider')?.value || '';
+    const serviceId = document.getElementById('walkInService')?.value || '';
+    const timeSelect = document.getElementById('walkInTime');
+    if (!timeSelect) return;
+    if (!providerId) {
+      timeSelect.innerHTML = '<option value="">Select time</option>';
+      return;
+    }
+    try {
+      const params = new URLSearchParams({ providerId, date: getSelectedDate() });
+      if (serviceId) params.set('serviceId', serviceId);
+      const data = await window.SlotSyncAPI.get(`/api/slots?${params.toString()}`);
+      const open = (data.slots || []).filter((s) => s.available);
+      timeSelect.innerHTML = open.length
+        ? '<option value="">Select time</option>' + open.map((s) => `<option value="${escapeHtml(s.start)}">${escapeHtml(formatTime(s.start))}</option>`).join('')
+        : '<option value="">No slots available</option>';
+    } catch {
+      timeSelect.innerHTML = '<option value="">Unable to load slots</option>';
+    }
+  }
+
+  async function handleInlineWalkInSubmit(e) {
+    e.preventDefault();
+    const providerId = document.getElementById('walkInProvider')?.value;
+    const serviceId = document.getElementById('walkInService')?.value;
+    const clientName = (document.getElementById('walkInName')?.value || '').trim();
+    const clientEmail = (document.getElementById('walkInEmail')?.value || '').trim();
+    const timeSlot = document.getElementById('walkInTime')?.value;
+    const walkInStatus = document.getElementById('walkInStatus')?.value || 'Waiting';
+    const queueStatus = ['Expected', 'Waiting', 'In-Session'].includes(walkInStatus) ? walkInStatus : 'Waiting';
+
+    if (!providerId || !serviceId || !clientName || !clientEmail || !timeSlot) {
+      notify('error', 'Please complete all required walk-in fields.');
+      return;
+    }
+    try {
+      const data = await window.SlotSyncAPI.post('/api/reception/walk-in', {
+        provider_id: Number(providerId),
+        service_id: Number(serviceId),
+        client_name: clientName,
+        client_email: clientEmail,
+        date: getSelectedDate(),
+        time_slot: timeSlot,
+        queue_status: queueStatus,
+      });
+      document.getElementById('walkInForm')?.reset();
+      notify('success', `Walk-in booked (${data.appointment?.booking_code}) at ${formatTime(data.appointment?.time_slot)}`);
+      await loadSchedule();
+      await loadInlineWalkInSlots();
+    } catch (err) {
+      notify('error', err.message || 'Failed to book walk-in.');
     }
   }
 
@@ -488,7 +665,10 @@
       dateInput.value = new Date().toISOString().slice(0, 10);
     }
 
-    document.getElementById('receptionDate')?.addEventListener('change', loadSchedule);
+    document.getElementById('receptionDate')?.addEventListener('change', () => {
+      loadSchedule();
+      loadInlineWalkInSlots();
+    });
     document.getElementById('scheduleProviderFilter')?.addEventListener('change', renderScheduleTable);
     document.getElementById('scheduleStatusFilter')?.addEventListener('change', renderScheduleTable);
     document.getElementById('scheduleSearchInput')?.addEventListener('input', renderScheduleTable);
@@ -502,8 +682,20 @@
     document.getElementById('closeWalkInModalBtn')?.addEventListener('click', closeWalkInModal);
     document.getElementById('cancelWalkInModalBtn')?.addEventListener('click', closeWalkInModal);
     document.getElementById('walkInModalForm')?.addEventListener('submit', handleWalkInSubmit);
+
+    document.getElementById('walkInProvider')?.addEventListener('change', loadInlineWalkInSlots);
+    document.getElementById('walkInService')?.addEventListener('change', loadInlineWalkInSlots);
+    document.getElementById('walkInForm')?.addEventListener('submit', handleInlineWalkInSubmit);
+
+    const closeDetailsModal = () => document.getElementById('queueActionModal')?.classList.remove('active');
+    document.getElementById('closeQueueActionModal')?.addEventListener('click', closeDetailsModal);
+    document.getElementById('cancelQueueActionModal')?.addEventListener('click', closeDetailsModal);
+
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeWalkInModal();
+      if (e.key === 'Escape') {
+        closeWalkInModal();
+        closeDetailsModal();
+      }
     });
 
     document.getElementById('scheduleSortBtn')?.addEventListener('click', (e) => {
@@ -512,6 +704,7 @@
       renderScheduleTable();
     });
 
+    loadWalkInOptions();
     loadSchedule();
   }
 

@@ -166,8 +166,14 @@
       loadSecurityOverview();
       loadUsersTable();
     });
+    let userSearchTimer;
+    document.getElementById('userSearchInput')?.addEventListener('input', () => {
+      clearTimeout(userSearchTimer);
+      userSearchTimer = setTimeout(loadUsersTable, 250);
+    });
     document.getElementById('userRoleFilter')?.addEventListener('change', loadUsersTable);
     document.getElementById('userStatusFilter')?.addEventListener('change', loadUsersTable);
+    document.getElementById('secAuditOutcomeFilter')?.addEventListener('change', loadSecurityAuditLogs);
     document.getElementById('secAuditFilterBtn')?.addEventListener('click', loadSecurityAuditLogs);
   });
 })();
