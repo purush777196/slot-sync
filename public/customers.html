@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Customer Relationship Management (CRM) - SlotSync</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/customers.css">
+  <script>
+    (function () {
+      var saved = localStorage.getItem('slotsync-theme') || 'light';
+      document.documentElement.setAttribute('data-theme', saved);
+    })();
+  </script>
+</head>
+<body class="crm-page">
+  <div class="crm-shell">
+    <!-- Responsive Sidebar Navigation -->
+    <aside class="crm-sidebar" id="crmSidebar" aria-label="CRM sidebar navigation">
+      <div class="sidebar-header">
+        <a href="index.html" class="nav-brand" aria-label="SlotSync Home">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-13h2v6h-2zm0 8h2v2h-2z"/>
+          </svg>
+          <span>SlotSync CRM</span>
+        </a>
+        <button type="button" class="btn btn-ghost btn-sm sidebar-close-btn" id="crmSidebarCloseBtn" aria-label="Close navigation">&times;</button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-heading">CRM Modules</div>
+        <nav class="sidebar-nav" id="crmTabNav" aria-label="CRM tabs">
+          <button type="button" class="sidebar-link active" data-tab="overview">Customer Overview</button>
+          <button type="button" class="sidebar-link" data-tab="directory">Customer Directory</button>
+          <button type="button" class="sidebar-link" data-tab="segmentation">Segmentation</button>
+          <button type="button" class="sidebar-link" data-tab="feedback">Feedback &amp; Reviews</button>
+          <button type="button" class="sidebar-link" data-tab="support">Support Tickets</button>
+          <button type="button" class="sidebar-link" data-tab="followups">Follow-Ups</button>
+          <button type="button" class="sidebar-link" data-tab="communications">Communications</button>
+          <button type="button" class="sidebar-link" data-tab="analytics">CRM Analytics</button>
+          <button type="button" class="sidebar-link" data-tab="recommendations">Recommendations</button>
+          <button type="button" class="sidebar-link" data-tab="importExport">Import &amp; Export</button>
+        </nav>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-heading">SlotSync Dashboards</div>
+        <nav class="sidebar-nav" aria-label="Other dashboards">
+          <a href="index.html" class="sidebar-link">Client Portal</a>
+          <a href="provider.html" class="sidebar-link">Provider Dashboard</a>
+          <a href="reception.html" class="sidebar-link">Reception &amp; Queue</a>
+          <a href="admin.html" class="sidebar-link">Admin &amp; Analytics</a>
+          <a href="analytics.html" class="sidebar-link">Business Intelligence</a>
+          <a href="finance.html" class="sidebar-link">Finance &amp; Billing</a>
+          <a href="waitlist.html" class="sidebar-link">Waitlist &amp; Alerts</a>
+        </nav>
+      </div>
+    </aside>
+    <div class="sidebar-backdrop" id="crmSidebarBackdrop" hidden></div>
+
+    <!-- Main Workspace -->
+    <div class="crm-main">
+      <header class="crm-topbar">
+        <div class="topbar-left">
+          <button type="button" class="btn btn-secondary btn-sm sidebar-toggle-btn" id="crmSidebarToggleBtn" aria-label="Open navigation" aria-expanded="false">Menu</button>
+          <div>
+            <nav class="breadcrumbs" aria-label="Breadcrumb">
+              <a href="index.html">SlotSync</a>
+              <span aria-hidden="true">/</span>
+              <a href="admin.html">Admin</a>
+              <span aria-hidden="true">/</span>
+              <span aria-current="page">Customer Relationship Management</span>
+            </nav>
+            <h1 class="crm-title">Customer Relationship Management (CRM)</h1>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button type="button" class="btn btn-primary btn-sm" id="refreshCrmBtn">Refresh</button>
+          <button type="button" class="nav-theme-toggle" id="crmThemeToggle" aria-label="Toggle theme" aria-pressed="false">
+            <span id="crmThemeLabel">Dark</span>
+          </button>
+          <div class="ss-status-badge is-checking" id="crmStatusBadge" role="status" aria-live="polite" title="Checking server status...">
+            <span class="ss-status-dot" aria-hidden="true">●</span>
+            <span class="ss-status-text">Checking...</span>
+          </div>
+        </div>
+      </header>
+
+      <main class="crm-content">
+        <!-- Authorization Gate Notice -->
+        <section class="panel auth-gate-panel hidden" id="crmAuthGatePanel" aria-live="assertive">
+          <div class="panel-body">
+            <div class="auth-gate-content">
+              <div>
+                <h2 class="panel-title">Authenticated Staff CRM Access Required</h2>
+                <p id="crmAuthGateMessage" class="auth-gate-message">
+                  CRM APIs enforce server-side authentication and role-based permissions. Sensitive customer records remain inaccessible until authorization is configured.
+                </p>
+              </div>
+              <form id="crmAuthForm" class="auth-token-form">
+                <label for="crmTokenInput" class="sr-only">CRM Bearer Token</label>
+                <input type="password" id="crmTokenInput" class="form-input" placeholder="Enter session Bearer token (if configured)">
+                <button type="submit" class="btn btn-primary btn-sm">Authorize Session</button>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- Synced Top Tabs -->
+        <div class="crm-tabs" id="crmTopTabs" role="tablist" aria-label="CRM views">
+          <button type="button" class="tab-pill active" role="tab" aria-selected="true" data-tab="overview">Overview</button>
+          <button type="button" class="tab-pill" role="tab" aria-selected="false" data-tab="directory">Directory</button>
+          <button type="button" class="tab-pill" role="tab" aria-selected="false" data-tab="segmentation">Segmentation</button>
+          <button type="button" class="tab-pill" role="tab" aria-selected="false" data-tab="feedback">Feedback</button>
+          <button type="button" class="tab-pill" role="tab" aria-selected="false" data-tab="support">Support</button>
+          <button type="button" class="tab-pill" role="tab" aria-selected="false" data-tab="followups">Follow-Ups</button>
+          <button type="button" class="tab-pill" role="tab" aria-selected="false" data-tab="communications">Communications</button>
+          <button type="button" class="tab-pill" role="tab" aria-selected="false" data-tab="analytics">Analytics</button>
+          <button type="button" class="tab-pill" role="tab" aria-selected="false" data-tab="recommendations">Recommendations</button>
+          <button type="button" class="tab-pill" role="tab" aria-selected="false" data-tab="importExport">Import / Export</button>
+        </div>
+
+        <!-- Tab Panels -->
+        <section class="tab-panel active" id="tab-overview" role="tabpanel"></section>
+        <section class="tab-panel" id="tab-directory" role="tabpanel" hidden></section>
+        <section class="tab-panel" id="tab-profile" role="tabpanel" hidden></section>
+        <section class="tab-panel" id="tab-segmentation" role="tabpanel" hidden></section>
+        <section class="tab-panel" id="tab-feedback" role="tabpanel" hidden></section>
+        <section class="tab-panel" id="tab-support" role="tabpanel" hidden></section>
+        <section class="tab-panel" id="tab-followups" role="tabpanel" hidden></section>
+        <section class="tab-panel" id="tab-communications" role="tabpanel" hidden></section>
+        <section class="tab-panel" id="tab-analytics" role="tabpanel" hidden></section>
+        <section class="tab-panel" id="tab-recommendations" role="tabpanel" hidden></section>
+        <section class="tab-panel" id="tab-importExport" role="tabpanel" hidden></section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Shared Modal -->
+  <div class="modal-overlay" id="crmModalOverlay" role="dialog" aria-modal="true" aria-labelledby="crmModalTitle" hidden>
+    <div class="modal crm-modal">
+      <div class="modal-header">
+        <h3 class="modal-title" id="crmModalTitle">Details</h3>
+        <button type="button" class="modal-close" id="crmModalCloseBtn" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body" id="crmModalBody"></div>
+      <div class="modal-footer" id="crmModalFooter"></div>
+    </div>
+  </div>
+
+  <script src="js/toast.js"></script>
+  <script src="js/ui-states.js"></script>
+  <script src="js/api.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+
+  <script src="js/crm/api.js"></script>
+  <script src="js/crm/filters.js"></script>
+  <script src="js/crm/charts.js"></script>
+  <script src="js/crm/modals.js"></script>
+  <script src="js/crm/overview.js"></script>
+  <script src="js/crm/appointmentHistory.js"></script>
+  <script src="js/crm/notes.js"></script>
+  <script src="js/crm/activityTimeline.js"></script>
+  <script src="js/crm/customerProfile.js"></script>
+  <script src="js/crm/customers.js"></script>
+  <script src="js/crm/segmentation.js"></script>
+  <script src="js/crm/feedback.js"></script>
+  <script src="js/crm/supportTickets.js"></script>
+  <script src="js/crm/followups.js"></script>
+  <script src="js/crm/communications.js"></script>
+  <script src="js/crm/analytics.js"></script>
+  <script src="js/crm/recommendations.js"></script>
+  <script src="js/crm/importExport.js"></script>
+  <script src="js/crm/dashboard.js"></script>
+</body>
+</html>
