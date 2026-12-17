@@ -38,6 +38,10 @@
   - Staff-gated CRM workspace integrated with existing appointments, notifications, and finance ledgers across 15 idempotent SQLite tables.
   - Covers customer overview KPIs, directory with search/filters/pagination, profile & consent management, automatic/manual segmentation, post-appointment feedback moderation, support tickets (with protected internal staff notes), follow-up tasks, communication logs, CRM analytics, rule-based recommendations, unified activity timelines, and formula-safe CSV import/export.
   - Documentation: [docs/crm-dashboard.md](docs/crm-dashboard.md), [docs/crm-api.md](docs/crm-api.md), [docs/crm-database-schema.md](docs/crm-database-schema.md), and [docs/customer-management-workflows.md](docs/customer-management-workflows.md).
+- **Authentication, Role-Based Access Control & Security (`public/login.html`, `public/register.html`)**
+  - Centralized server-side cookie session authentication (`slotsync_sid` HttpOnly signed cookie + `slotsync_csrf` synchronizer token), salted `crypto.scryptSync` password hashing, password strength enforcement, login attempt tracking, temporary account lockout, and session rotation/revocation.
+  - 7 RBAC roles (`CUSTOMER`, `PROVIDER`, `RECEPTIONIST`, `ADMIN`, `ANALYTICS_MANAGER`, `FINANCE_MANAGER`, `CRM_MANAGER`) guarding dashboards and REST endpoints, with customer/provider ownership checks, Admin User & Security Audit administration in `public/admin.html`, HTTP security headers/CSP, restricted CORS, and rate limiting.
+  - Documentation: [docs/authentication.md](docs/authentication.md), [docs/security-architecture.md](docs/security-architecture.md), [docs/role-permission-matrix.md](docs/role-permission-matrix.md), and [docs/auth-api.md](docs/auth-api.md).
 - **Shared Navigation & Theme Support**
   - Persistent light/dark theme toggle (`localStorage`) and a live API/SQLite health indicator polling `/api/health`.
 
@@ -64,27 +68,29 @@ Browser (public/*.html + public/js/*.js)
    │  HTTP / JSON (same-origin Fetch via public/js/api.js)
    ▼
 Express Server (server.js)
-   ├── Static Middleware ──► public/ (8 portals + CSS/JS assets)
+   ├── Security Pipeline (securityHeaders, restrictedCors, 1mb limits, attachSessionUser, csrfProtection)
+   ├── Static & Dashboard Guard ──► public/ (8 portals + 5 auth pages + CSS/JS assets)
    ├── Request Logger & Health Check (/api/health)
    ├── Modular Routers (routes/*.routes.js)
-   │      ├── /api               ──► client.routes.js
-   │      ├── /api/provider      ──► provider.routes.js
-   │      ├── /api/reception     ──► reception.routes.js
-   │      ├── /api/admin         ──► admin.routes.js
-   │      ├── /api/notifications ──► notifications.routes.js
-   │      ├── /api/analytics     ──► analytics.routes.js (admin-gated)
-   │      ├── /api/finance       ──► finance.routes.js (finance/admin-gated)
+   │      ├── /api/auth          ──► auth.routes.js (register, login, logout, me, sessions)
+   │      ├── /api/admin         ──► security.routes.js & admin.routes.js (ADMIN-gated)
+   │      ├── /api               ──► client.routes.js (public browse/slots + authenticated bookings)
+   │      ├── /api/provider      ──► provider.routes.js (PROVIDER/ADMIN + providerId guard)
+   │      ├── /api/reception     ──► reception.routes.js (RECEPTIONIST/ADMIN)
+   │      ├── /api/notifications ──► notifications.routes.js (RECEPTIONIST/CRM_MANAGER/ADMIN)
+   │      ├── /api/analytics     ──► analytics.routes.js (ANALYTICS_MANAGER/ADMIN)
+   │      ├── /api/finance       ──► finance.routes.js (FINANCE_MANAGER/ADMIN)
    │      ├── /api/crm           ──► crm.routes.js (staff-gated)
    │      ├── /api/customers, /api/support, /api/feedback (ownership/staff-gated)
    │      └── /api/waitlist      ──► waitlist.routes.js (scaffold)
-   ├── Services (services/analytics/*, services/finance/*, services/crm/*)
+   ├── Services (services/auth/*, services/analytics/*, services/finance/*, services/crm/*)
    ├── Shared Utilities
    │      ├── utils/slotEngine.js   (slot generation & interval overlap checks)
    │      ├── utils/validators.js   (date, time, email, numeric & enum validation)
    │      ├── utils/analytics/*     (dateRange, statistics, percentage, csvExport)
    │      ├── utils/finance/*       (currency, invoiceNumber, tax, discount, validation)
    │      └── utils/crm/*           (validation, segmentationRules, stats, import, ref)
-   ├── Middleware (errorHandler.js, analyticsAuth.js, financeAuth.js, crmAuth.js)
+   ├── Middleware (auth, role, permission, security, rateLimit, analyticsAuth, financeAuth, crmAuth, errorHandler)
    └── SQLite Database (database.js ──► slotsync.db)
 ```
 
@@ -118,14 +124,24 @@ Express Server (server.js)
 
 ## Environment Configuration
 
-SlotSync requires **no `.env` file** out of the box. Configuration uses built-in defaults:
+SlotSync uses sensible built-in defaults for local development (see [.env.example](.env.example) for a full template):
 
 | Variable | Default | Description |
 | --- | --- | --- |
 | `PORT` | `3000` | Port the Express server listens on (defined in `server.js`) |
-| `ANALYTICS_API_TOKEN` | _(unset)_ | Optional Bearer token for `/api/analytics/*` when upstream user auth is absent; when unset, analytics endpoints fail closed with `401 Unauthorized` |
-| `FINANCE_API_TOKEN` | _(unset)_ | Optional Bearer token for `/api/finance/*` when upstream user auth is absent; when unset, finance endpoints fail closed with `401 Unauthorized` |
-| `CRM_API_TOKEN` | _(unset)_ | Optional Bearer token for `/api/crm/*` when upstream user auth is absent; when unset, CRM endpoints fail closed with `401 Unauthorized` |
+| `NODE_ENV` | `development` | Set to `production` to enforce HTTPS `Secure` cookies, HSTS, and mandatory `SESSION_SECRET` |
+| `SESSION_SECRET` | _(ephemeral in dev)_ | Secret (>=16 chars) used to HMAC-sign session cookies; **required in production** |
+| `SESSION_TTL_HOURS` | `12` | Server-side session lifetime in hours |
+| `MAX_FAILED_LOGIN_ATTEMPTS` | `5` | Consecutive login failures before temporary lockout |
+| `ACCOUNT_LOCKOUT_MINUTES` | `15` | Account lockout duration in minutes |
+| `AUTH_RATE_LIMIT_MAX` | `30` | Maximum `/api/auth/*` requests per 15-minute window per client |
+| `ADMIN_RATE_LIMIT_MAX` | `120` | Maximum `/api/admin/*` security requests per 5-minute window per client |
+| `CORS_ALLOWED_ORIGINS` | _(empty)_ | Comma-separated external origins allowed by CORS (`''` = same-origin only) |
+| `PASSWORD_RESET_DELIVERY_ENABLED` | `false` | Keeps `/api/auth/forgot-password` and `/api/auth/reset-password` disabled (`503`) until a verified mail/SMS channel is connected |
+| `ADMIN_BOOTSTRAP_EMAIL` | _(unset)_ | Optional initial admin email provisioned at startup when no active `ADMIN` user exists (requires `ADMIN_BOOTSTRAP_PASSWORD`) |
+| `ANALYTICS_API_TOKEN` | _(unset)_ | Optional Bearer token for `/api/analytics/*` automated scripts alongside session RBAC |
+| `FINANCE_API_TOKEN` | _(unset)_ | Optional Bearer token for `/api/finance/*` automated scripts alongside session RBAC |
+| `CRM_API_TOKEN` | _(unset)_ | Optional Bearer token for `/api/crm/*` automated scripts alongside session RBAC |
 
 To run on a custom port:
 
@@ -159,8 +175,9 @@ SQLite connected: .../slotsync.db
 SlotSync server running at http://localhost:3000
 ```
 
-Once running, open any portal in your browser:
+Once running, open any portal in your browser (protected portals redirect unauthenticated visitors to `/login.html`):
 
+- **Sign In / Register:** `http://localhost:3000/login.html` / `http://localhost:3000/register.html`
 - **Client Portal:** `http://localhost:3000/` (or `http://localhost:3000/index.html`)
 - **Provider Dashboard:** `http://localhost:3000/provider.html`
 - **Reception & Queue Desk:** `http://localhost:3000/reception.html`
@@ -202,6 +219,16 @@ To reset the database to a clean seeded state, stop the server, delete the SQLit
 ## Available API Endpoints
 
 All API routes return JSON (except CSV export endpoints) and return `{ error, code }` on errors.
+
+### Authentication (`/api/auth`) & Admin Security (`/api/admin`)
+
+Cookie-authenticated mutating endpoints require the `X-CSRF-Token` header matching the `slotsync_csrf` cookie. See [docs/auth-api.md](docs/auth-api.md) and [docs/role-permission-matrix.md](docs/role-permission-matrix.md) for full details.
+
+| Area | Endpoints |
+| --- | --- |
+| **Auth Lifecycle** | `POST /api/auth/register` (CUSTOMER only), `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` |
+| **Credentials & Sessions** | `POST /api/auth/change-password`, `POST /api/auth/forgot-password` (`503` until delivery configured), `POST /api/auth/reset-password`, `GET /api/auth/sessions`, `DELETE /api/auth/sessions/:id` |
+| **User & Security Admin (`ADMIN`)** | `GET /api/admin/users`, `GET /api/admin/users/:id`, `PATCH /api/admin/users/:id/role`, `PATCH /api/admin/users/:id/status`, `POST /api/admin/users/:id/revoke-sessions`, `GET /api/admin/security/audit-logs`, `GET /api/admin/security/overview` |
 
 ### Health
 
@@ -371,49 +398,67 @@ You can also verify the running server manually:
 slot-sync/
 ├── docs/
 │   ├── analytics-dashboard.md   # Business Analytics & Intelligence documentation
+│   ├── auth-api.md              # Authentication & Security Admin REST API reference
+│   ├── authentication.md        # Authentication workflows, password policy & limitations
 │   ├── crm-api.md               # CRM REST API endpoint reference
 │   ├── crm-dashboard.md         # CRM dashboard guide & segmentation rules
 │   ├── crm-database-schema.md   # CRM SQLite schema & relationships
 │   ├── customer-management-workflows.md # CRM operational & privacy workflows
 │   ├── finance-api.md           # Finance REST API endpoint reference
 │   ├── finance-dashboard.md     # Finance dashboard guide & calculation rules
-│   └── finance-database-schema.md # Finance SQLite schema & constraints
+│   ├── finance-database-schema.md # Finance SQLite schema & constraints
+│   ├── role-permission-matrix.md # RBAC roles, permissions & portal access matrix
+│   └── security-architecture.md # Security headers, CSRF, sessions & RBAC architecture
 ├── middleware/
 │   ├── analyticsAuth.js         # Admin/analytics authorization guard
+│   ├── auth.middleware.js       # Session resolution, API auth & dashboard guards
 │   ├── crmAuth.js               # Role-based CRM & ownership authorization guard
 │   ├── errorHandler.js          # AppError class, API 404 handler, SQLite error mapping
-│   └── financeAuth.js           # Role-based finance authorization guard
+│   ├── financeAuth.js           # Role-based finance authorization guard
+│   ├── permission.middleware.js # Granular permission middleware
+│   ├── rateLimit.middleware.js  # In-memory sliding-window rate limiter
+│   ├── role.middleware.js       # Role authorization middleware
+│   └── security.middleware.js   # CSP/security headers, restricted CORS, CSRF & open-redirect safety
 ├── public/
 │   ├── css/
 │   │   ├── analytics.css        # Business Analytics dashboard & print styles
+│   │   ├── auth.css             # Authentication & Access Denied page styles
 │   │   ├── customers.css        # CRM Management dashboard styles
 │   │   ├── finance.css          # Finance dashboard & print statement styles
 │   │   └── style.css            # Shared layout, component, and light/dark theme styles
 │   ├── js/
 │   │   ├── analytics/           # Modular Business Analytics frontend scripts (12 files)
+│   │   ├── auth/                # Modular Auth UI, CSRF/session & RBAC nav helpers (5 files)
 │   │   ├── crm/                 # Modular CRM frontend scripts (19 files)
 │   │   ├── finance/             # Modular Finance frontend scripts (15 files)
+│   │   ├── admin-security.js    # Admin user account & security audit panel logic
 │   │   ├── admin.js             # Admin & Analytics portal logic
-│   │   ├── api.js               # Fetch wrapper (window.SlotSyncAPI) with 10s timeout
+│   │   ├── api.js               # Fetch wrapper (window.SlotSyncAPI) with CSRF & 10s timeout
 │   │   ├── client.js            # Client Portal booking, lookup, and waitlist logic
 │   │   ├── mock-data.js         # Client-side reference data
-│   │   ├── nav.js               # Shared navbar, theme toggle, and live health badge
+│   │   ├── nav.js               # Shared navbar, theme toggle, role nav links & health badge
 │   │   ├── notifications.js     # Waitlist priority & reminder outbox client logic
 │   │   ├── provider.js          # Provider Dashboard agenda, stats, and roster logic
 │   │   ├── reception.js         # Reception queue transitions and walk-in booking logic
 │   │   ├── toast.js             # Toast notification helper
 │   │   └── ui-states.js         # Shared UI loading/empty/error state helpers
+│   ├── access-denied.html       # Role restriction / Access Denied page
 │   ├── admin.html               # Admin & Analytics dashboard
 │   ├── analytics.html           # Business Analytics & Intelligence dashboard
 │   ├── customers.html           # CRM Management dashboard
 │   ├── finance.html             # Finance, Billing & Payments dashboard
+│   ├── forgot-password.html     # Password reset request page
 │   ├── index.html               # Client Portal (root page)
+│   ├── login.html               # User login portal
 │   ├── provider.html            # Provider Dashboard
 │   ├── reception.html           # Reception & Queue Desk
+│   ├── register.html            # Customer registration page
+│   ├── reset-password.html      # Tokenized password reset page
 │   └── waitlist.html            # Waitlist & Alerts Hub
 ├── routes/
-│   ├── admin.routes.js          # /api/admin endpoints
+│   ├── admin.routes.js          # /api/admin clinic management endpoints
 │   ├── analytics.routes.js      # /api/analytics endpoints
+│   ├── auth.routes.js           # /api/auth endpoints
 │   ├── client.routes.js         # /api client booking & slot endpoints
 │   ├── crm.routes.js            # /api/crm staff management endpoints
 │   ├── customer.routes.js       # /api/customers ownership-guarded endpoints
@@ -422,14 +467,17 @@ slot-sync/
 │   ├── notifications.routes.js  # /api/notifications & waitlist priority endpoints
 │   ├── provider.routes.js       # /api/provider endpoints
 │   ├── reception.routes.js      # /api/reception endpoints
+│   ├── security.routes.js       # /api/admin user & security audit endpoints
 │   ├── support.routes.js        # /api/support ownership-guarded ticket endpoints
 │   └── waitlist.routes.js       # /api/waitlist router scaffold
 ├── services/
 │   ├── analytics/               # Modular backend analytics calculation & reporting services
+│   ├── auth/                    # Auth schema, password, session, RBAC, account & audit services
 │   ├── crm/                     # Modular CRM services (profiles, segments, support, import/export)
 │   └── finance/                 # Modular backend finance, billing, ledger & reporting services
 ├── tests/
 │   ├── analytics.test.js        # Analytics unit, security, CSV, and API integration tests
+│   ├── auth.test.js             # Authentication, RBAC, lockout, CSRF, ownership & SQLi tests
 │   ├── crm.test.js              # CRM profiles, permissions, feedback, support & import tests
 │   └── finance.test.js          # Finance calculations, ledger, auth, and API integration tests
 ├── utils/
@@ -438,6 +486,7 @@ slot-sync/
 │   ├── finance/                 # Minor-unit currency, tax, discount, ref, and validation helpers
 │   ├── slotEngine.js            # Time conversion, slot generation, overlap detection
 │   └── validators.js            # Date, time, email, phone, and input validators
+├── .env.example                 # Environment variable configuration template
 ├── .gitignore
 ├── database.js                  # SQLite connection, schema creation, and idempotent seeders
 ├── package.json                 # Package metadata, dependencies, and start script

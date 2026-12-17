@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const { AppError } = require('./errorHandler');
 
-const FULL_STAFF_ROLES = new Set(['admin', 'crm', 'staff', 'reception']);
+const FULL_STAFF_ROLES = new Set(['admin', 'crm', 'crm_manager', 'staff', 'reception', 'receptionist']);
 const READ_STAFF_ROLES = new Set(['provider', 'crm_viewer']);
 
 function safeTokenEqual(provided, expected) {

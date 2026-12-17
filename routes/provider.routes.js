@@ -5,6 +5,41 @@ const { AppError } = require('../middleware/errorHandler');
 const { isValidDate, isValidTime, parsePositiveInt, requireFields } = require('../utils/validators');
 const { timeToMinutes, generateSlots, slotsOverlap } = require('../utils/slotEngine');
 
+// Enforce provider-specific resource restriction when caller is a PROVIDER with a linked providerId
+router.use((req, res, next) => {
+  if (!req.user) return next();
+  const roles = Array.isArray(req.user.roles) ? req.user.roles : [String(req.user.role || '').toUpperCase()];
+  if (roles.includes('ADMIN') || !roles.includes('PROVIDER') || !req.user.providerId) {
+    return next();
+  }
+
+  const assignedId = Number(req.user.providerId);
+  const pathMatch = req.path.match(/^\/(\d+)(\/|$)/);
+  if (pathMatch && Number(pathMatch[1]) !== assignedId) {
+    return res.status(403).json({
+      error: 'Forbidden: providers can only access their own schedule and stats.',
+      code: 'FORBIDDEN',
+    });
+  }
+  if (req.query.providerId !== undefined && Number(req.query.providerId) !== assignedId) {
+    return res.status(403).json({
+      error: 'Forbidden: providers can only query their own appointments.',
+      code: 'FORBIDDEN',
+    });
+  }
+  const apptMatch = req.path.match(/^\/appointments\/(\d+)\//);
+  if (apptMatch) {
+    const appt = db.prepare('SELECT provider_id FROM appointments WHERE id = ?').get(Number(apptMatch[1]));
+    if (appt && Number(appt.provider_id) !== assignedId) {
+      return res.status(403).json({
+        error: 'Forbidden: providers can only modify their own appointments.',
+        code: 'FORBIDDEN',
+      });
+    }
+  }
+  return next();
+});
+
 router.get('/:id/waitlist', (req, res, next) => {
   try {
     const providerId = parsePositiveInt(req.params.id, 'provider id');

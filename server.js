@@ -4,8 +4,14 @@ const db = require('./database');
 const express = require('express');
 const path = require('path');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
+const { securityHeaders, restrictedCors, csrfProtection } = require('./middleware/security.middleware');
+const { createSessionAttacher, createRequireAuth, createDashboardGuard } = require('./middleware/auth.middleware');
+const { requireRole } = require('./middleware/role.middleware');
+const { bootstrapAdminIfConfigured } = require('./services/auth/auth.service');
 
 // Modular route handlers
+const authRoutes = require('./routes/auth.routes');
+const securityRoutes = require('./routes/security.routes');
 const clientRoutes = require('./routes/client.routes');
 const providerRoutes = require('./routes/provider.routes');
 const receptionRoutes = require('./routes/reception.routes');
@@ -22,8 +28,18 @@ const feedbackRoutes = require('./routes/feedback.routes');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+bootstrapAdminIfConfigured(db);
+
+const attachSessionUser = createSessionAttacher(db);
+const requireAuth = createRequireAuth(db);
+const requireDashboardAccess = createDashboardGuard(db);
+
+app.use(securityHeaders);
+app.use(restrictedCors);
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+app.use(attachSessionUser);
+app.use(csrfProtection);
 
 app.use((req, res, next) => {
   const start = process.hrtime.bigint();
@@ -34,6 +50,7 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use(requireDashboardAccess);
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.get('/', (req, res) => {
@@ -66,12 +83,14 @@ app.get('/api/health', (req, res) => {
 });
 
 // Modular API routes
+app.use('/api/auth', authRoutes);
 app.use('/api', clientRoutes);
-app.use('/api/provider', providerRoutes);
-app.use('/api/reception', receptionRoutes);
-app.use('/api/admin', adminRoutes);
-app.use('/api/waitlist', waitlistRoutes);
-app.use('/api/notifications', notificationsRoutes);
+app.use('/api/provider', requireAuth, requireRole(['PROVIDER', 'ADMIN'], db), providerRoutes);
+app.use('/api/reception', requireAuth, requireRole(['RECEPTIONIST', 'ADMIN'], db), receptionRoutes);
+app.use('/api/admin', requireAuth, requireRole(['ADMIN'], db), securityRoutes);
+app.use('/api/admin', requireAuth, requireRole(['ADMIN'], db), adminRoutes);
+app.use('/api/waitlist', requireAuth, requireRole(['RECEPTIONIST', 'CRM_MANAGER', 'ADMIN'], db), waitlistRoutes);
+app.use('/api/notifications', requireAuth, requireRole(['RECEPTIONIST', 'CRM_MANAGER', 'ADMIN'], db), notificationsRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/finance', financeRoutes);
 app.use('/api/crm', crmRoutes);

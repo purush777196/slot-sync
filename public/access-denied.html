@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Access Denied - SlotSync</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/auth.css">
+  <script>
+    document.documentElement.setAttribute('data-theme', localStorage.getItem('slotsync-theme') || 'light');
+  </script>
+</head>
+<body class="auth-page">
+  <main class="auth-card">
+    <h1 class="auth-title">Access Denied (403)</h1>
+    <p class="auth-subtitle" id="deniedMessage">
+      Your current role does not have permission to open this dashboard.
+    </p>
+
+    <div class="auth-info" id="deniedUserInfo">Checking current session...</div>
+
+    <div class="flex gap-2" style="flex-wrap:wrap;">
+      <a href="/login.html" id="homeDashboardLink" class="btn btn-primary btn-sm">Go to My Dashboard</a>
+      <button type="button" id="deniedLogoutBtn" class="btn btn-secondary btn-sm">Sign Out</button>
+    </div>
+  </main>
+
+  <script src="js/auth/session.js"></script>
+  <script>
+    (async function () {
+      const params = new URLSearchParams(window.location.search);
+      const page = params.get('page');
+      if (page) {
+        document.getElementById('deniedMessage').textContent =
+          `Your account role is not authorized to access ${page}.`;
+      }
+      const me = await window.SlotSyncAuth.getCurrentUser();
+      const infoEl = document.getElementById('deniedUserInfo');
+      const linkEl = document.getElementById('homeDashboardLink');
+      if (me) {
+        infoEl.textContent = `Signed in as ${me.fullName} (${me.email}) — Role: ${me.role}`;
+        linkEl.href = me.defaultDashboard || '/index.html';
+      } else {
+        infoEl.textContent = 'Not currently signed in.';
+        linkEl.href = '/login.html';
+        linkEl.textContent = 'Sign In';
+      }
+      document.getElementById('deniedLogoutBtn').addEventListener('click', async () => {
+        await window.SlotSyncAuth.logout();
+        window.location.href = '/login.html';
+      });
+    })();
+  </script>
+</body>
+</html>

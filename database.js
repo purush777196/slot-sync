@@ -2,6 +2,7 @@ const Database = require('better-sqlite3');
 const path = require('path');
 const { ensureFinanceSchema } = require('./services/finance/schema');
 const { ensureCrmSchema } = require('./services/crm/schema');
+const { ensureAuthSchema } = require('./services/auth/schema');
 
 const dbPath = path.join(__dirname, 'slotsync.db');
 const db = new Database(dbPath);
@@ -344,11 +345,13 @@ seedCoreData();
 seedOperationalData();
 ensureFinanceSchema(db);
 ensureCrmSchema(db);
+ensureAuthSchema(db);
 
 console.log(`SQLite connected: ${dbPath}`);
 
 db.ensureAnalyticsIndexes = ensureAnalyticsIndexes;
 db.ensureFinanceSchema = ensureFinanceSchema;
 db.ensureCrmSchema = ensureCrmSchema;
+db.ensureAuthSchema = ensureAuthSchema;
 
 module.exports = db;

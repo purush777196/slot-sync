@@ -130,6 +130,7 @@
 
   async function initDashboard() {
     initSidebar();
+    window.SlotSyncAuth?.hydrateWorkspaceHeader('.topbar-right', '#crmSidebar');
     initThemeToggle();
     updateHealthBadge();
     setInterval(updateHealthBadge, 30000);

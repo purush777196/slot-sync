@@ -14,9 +14,24 @@
     return qs ? `?${qs}` : '';
   }
 
+  function getCookie(name) {
+    const prefix = `${name}=`;
+    const parts = document.cookie ? document.cookie.split(';') : [];
+    for (const part of parts) {
+      const trimmed = part.trim();
+      if (trimmed.startsWith(prefix)) return decodeURIComponent(trimmed.slice(prefix.length));
+    }
+    return '';
+  }
+
   async function requestFinance(path, options = {}) {
     const url = `/api/finance${path}`;
     const headers = new Headers(options.headers || {});
+    const method = (options.method || 'GET').toUpperCase();
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+      const csrf = getCookie('slotsync_csrf');
+      if (csrf && !headers.has('X-CSRF-Token')) headers.set('X-CSRF-Token', csrf);
+    }
     if (sessionToken) {
       headers.set('Authorization', `Bearer ${sessionToken}`);
     }

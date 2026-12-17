@@ -4,6 +4,23 @@ const db = require('../database');
 const { isValidDate, isPastDate, requireFields, parsePositiveInt, isValidTime, isValidEmail } = require('../utils/validators');
 const { AppError } = require('../middleware/errorHandler');
 const { generateSlots, slotsOverlap, timeToMinutes, minutesToTime } = require('../utils/slotEngine');
+const { createRequireAuth } = require('../middleware/auth.middleware');
+
+const requireClientAuth = createRequireAuth(db);
+
+function isPrivilegedBookingStaff(user) {
+  const roles = Array.isArray(user?.roles) ? user.roles : [String(user?.role || '').toUpperCase()];
+  return roles.some(r => ['ADMIN', 'RECEPTIONIST', 'PROVIDER'].includes(r));
+}
+
+function assertAppointmentOwnership(user, appointmentEmail) {
+  if (isPrivilegedBookingStaff(user)) return;
+  const userEmail = typeof user?.email === 'string' ? user.email.trim().toLowerCase() : '';
+  const apptEmail = typeof appointmentEmail === 'string' ? appointmentEmail.trim().toLowerCase() : '';
+  if (!userEmail || !apptEmail || userEmail !== apptEmail) {
+    throw new AppError('Forbidden: you may only access or modify your own appointments', 403);
+  }
+}
 
 /**
  * Generates a unique booking code in format SS-XXXX (4 uppercase alphanumeric chars).
@@ -268,7 +285,7 @@ const joinWaitlist = db.transaction((providerId, name, email, date, priority) =>
   return entry;
 });
 
-router.post('/client/waitlist', (req, res, next) => {
+router.post('/client/waitlist', requireClientAuth, (req, res, next) => {
   try {
     const body = req.body ?? {};
     requireFields(body, ['provider_id', 'client_name', 'client_email', 'requested_date']);
@@ -289,7 +306,7 @@ router.post('/client/waitlist', (req, res, next) => {
 });
 
 // POST /api/appointments - Book a new appointment
-router.post('/appointments', (req, res, next) => {
+router.post('/appointments', requireClientAuth, (req, res, next) => {
   try {
     const { provider_id, service_id, date, time_slot, client_name, client_email, client_phone, notes } = req.body;
 
@@ -415,7 +432,7 @@ router.post('/appointments', (req, res, next) => {
 });
 
 // Register lookup before /appointments/:id so Express treats it as a literal path.
-router.get('/appointments/lookup', (req, res, next) => {
+router.get('/appointments/lookup', requireClientAuth, (req, res, next) => {
   try {
     const code = typeof req.query.code === 'string' ? req.query.code.trim() : '';
     const email = typeof req.query.email === 'string' ? req.query.email.trim() : '';
@@ -440,14 +457,22 @@ router.get('/appointments/lookup', (req, res, next) => {
        ORDER BY a.date DESC, a.time_slot DESC`
     ).all(code || email);
 
-    res.json({ count: rows.length, appointments: rows });
+    const visibleRows = isPrivilegedBookingStaff(req.user)
+      ? rows
+      : rows.filter(r => String(r.client_email || '').trim().toLowerCase() === String(req.user.email || '').trim().toLowerCase());
+
+    if (!isPrivilegedBookingStaff(req.user) && email && email.toLowerCase() !== String(req.user.email || '').trim().toLowerCase()) {
+      throw new AppError('Forbidden: customers can only look up their own email bookings', 403);
+    }
+
+    res.json({ count: visibleRows.length, appointments: visibleRows });
   } catch (err) {
     next(err);
   }
 });
 
 // GET /api/appointments/:id - Get appointment details
-router.get('/appointments/:id', (req, res, next) => {
+router.get('/appointments/:id', requireClientAuth, (req, res, next) => {
   try {
     const id = parseInt(req.params.id, 10);
     if (isNaN(id)) throw new AppError('Invalid appointment ID', 400);
@@ -463,6 +488,7 @@ router.get('/appointments/:id', (req, res, next) => {
     if (!appointment) {
       throw new AppError('Appointment not found', 404);
     }
+    assertAppointmentOwnership(req.user, appointment.client_email);
 
     res.json({ appointment });
   } catch (err) {
@@ -522,9 +548,11 @@ const rescheduleAppointment = db.transaction((id, date, timeSlot) => {
   return { ...updated, provider_name: appointment.provider_name, service_name: appointment.service_name };
 });
 
-router.patch('/appointments/:id/reschedule', (req, res, next) => {
+router.patch('/appointments/:id/reschedule', requireClientAuth, (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id, 'appointment id');
+    const existing = db.prepare('SELECT client_email FROM appointments WHERE id = ?').get(id);
+    if (existing) assertAppointmentOwnership(req.user, existing.client_email);
     const body = req.body ?? {};
     requireFields(body, ['date', 'time_slot']);
     const { date, time_slot } = body;
@@ -574,6 +602,8 @@ const cancelAppointment = db.transaction((id, reason) => {
 function handleCancellation(req, res, next) {
   try {
     const id = parsePositiveInt(req.params.id, 'appointment id');
+    const existing = db.prepare('SELECT client_email FROM appointments WHERE id = ?').get(id);
+    if (existing) assertAppointmentOwnership(req.user, existing.client_email);
     const reason = req.body?.reason;
     if (reason != null && typeof reason !== 'string') {
       throw new AppError('Cancellation reason must be a string', 400);
@@ -585,7 +615,7 @@ function handleCancellation(req, res, next) {
   }
 }
 
-router.patch('/appointments/:id/cancel', handleCancellation);
-router.put('/appointments/:id/cancel', handleCancellation);
+router.patch('/appointments/:id/cancel', requireClientAuth, handleCancellation);
+router.put('/appointments/:id/cancel', requireClientAuth, handleCancellation);
 
 module.exports = router;

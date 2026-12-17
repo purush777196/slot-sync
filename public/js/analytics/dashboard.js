@@ -197,6 +197,7 @@
 
   async function initDashboard() {
     initSidebar();
+    window.SlotSyncAuth?.hydrateWorkspaceHeader('.topbar-right', '#analyticsSidebar');
     initThemeToggle(() => {
       if (lastLoadedBundle) {
         renderBundle(lastLoadedBundle.bundle, lastLoadedBundle.filters);

@@ -257,6 +257,80 @@
         </div>
       </div>
     </section>
+
+    <section class="panel" aria-labelledby="userSecurityTitle" id="adminSecuritySection">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title" id="userSecurityTitle">User Account Administration &amp; Security</h2>
+          <p class="page-subtitle" id="securityOverviewText">Loading security summary...</p>
+        </div>
+        <div class="panel-actions" style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+          <input type="search" id="userSearchInput" class="form-input" placeholder="Search users..." style="width:200px;">
+          <select id="userRoleFilter" class="form-select" style="width:auto;">
+            <option value="all">All Roles</option>
+            <option value="CUSTOMER">CUSTOMER</option>
+            <option value="PROVIDER">PROVIDER</option>
+            <option value="RECEPTIONIST">RECEPTIONIST</option>
+            <option value="ADMIN">ADMIN</option>
+            <option value="ANALYTICS_MANAGER">ANALYTICS_MANAGER</option>
+            <option value="FINANCE_MANAGER">FINANCE_MANAGER</option>
+            <option value="CRM_MANAGER">CRM_MANAGER</option>
+          </select>
+          <select id="userStatusFilter" class="form-select" style="width:auto;">
+            <option value="all">All Statuses</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+          <button type="button" id="refreshUsersBtn" class="btn btn-secondary btn-sm">Refresh</button>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="table-container mb-2">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>Role</th>
+                <th>Status</th>
+                <th>Last Login</th>
+                <th>Failed Logins</th>
+                <th>Active Sessions</th>
+                <th>Created</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="adminUsersTableBody"></tbody>
+          </table>
+        </div>
+
+        <h3 class="panel-title mb-1" style="font-size:1rem;">Security Audit Logs</h3>
+        <div class="panel-actions mb-1" style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+          <input type="search" id="secAuditSearchInput" class="form-input" placeholder="Search security events..." style="width:220px;">
+          <select id="secAuditOutcomeFilter" class="form-select" style="width:auto;">
+            <option value="all">All Outcomes</option>
+            <option value="success">Success</option>
+            <option value="failure">Failure</option>
+            <option value="denied">Denied</option>
+          </select>
+          <button type="button" id="secAuditFilterBtn" class="btn btn-secondary btn-sm">Filter Logs</button>
+        </div>
+        <div class="table-container">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Actor</th>
+                <th>Action</th>
+                <th>Resource</th>
+                <th>Outcome</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody id="securityAuditTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   </main>
 
   <div class="modal-overlay" id="providerModal" role="dialog" aria-modal="true" aria-labelledby="providerModalTitle">
@@ -312,5 +386,6 @@
   <script src="js/api.js"></script>
   <script src="js/mock-data.js"></script>
   <script src="js/admin.js"></script>
+  <script src="js/admin-security.js"></script>
 </body>
 </html>
