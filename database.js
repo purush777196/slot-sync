@@ -7,6 +7,34 @@ const db = new Database(dbPath);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
+/**
+ * Creates idempotent analytics indexes on existing operational tables.
+ * Safe to invoke on startup or against isolated test SQLite databases.
+ * @param {import('better-sqlite3').Database} targetDb
+ */
+function ensureAnalyticsIndexes(targetDb = db) {
+  targetDb.exec(`
+    CREATE INDEX IF NOT EXISTS idx_appointments_status_date
+    ON appointments(status, date)
+  `);
+  targetDb.exec(`
+    CREATE INDEX IF NOT EXISTS idx_appointments_client_email_date
+    ON appointments(LOWER(client_email), date)
+  `);
+  targetDb.exec(`
+    CREATE INDEX IF NOT EXISTS idx_appointments_service_date
+    ON appointments(service_id, date)
+  `);
+  targetDb.exec(`
+    CREATE INDEX IF NOT EXISTS idx_appointments_queue_date
+    ON appointments(queue_status, date)
+  `);
+  targetDb.exec(`
+    CREATE INDEX IF NOT EXISTS idx_waitlist_requested_date_status
+    ON waitlist(requested_date, status, priority)
+  `);
+}
+
 function seedCoreData() {
   // Create providers table with exact schema
   db.exec(`
@@ -151,6 +179,8 @@ function seedCoreData() {
     CREATE INDEX IF NOT EXISTS idx_waitlist_provider_date
     ON waitlist(provider_id, requested_date, status)
   `);
+
+  ensureAnalyticsIndexes(db);
 
   // Seed 4 providers matching frontend mock data (idempotent)
   const providerCount = db.prepare('SELECT COUNT(*) as count FROM providers').get().count;
@@ -312,5 +342,7 @@ seedCoreData();
 seedOperationalData();
 
 console.log(`SQLite connected: ${dbPath}`);
+
+db.ensureAnalyticsIndexes = ensureAnalyticsIndexes;
 
 module.exports = db;

@@ -12,6 +12,7 @@ const receptionRoutes = require('./routes/reception.routes');
 const adminRoutes = require('./routes/admin.routes');
 const waitlistRoutes = require('./routes/waitlist.routes');
 const notificationsRoutes = require('./routes/notifications.routes');
+const analyticsRoutes = require('./routes/analytics.routes');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -66,6 +67,7 @@ app.use('/api/reception', receptionRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/waitlist', waitlistRoutes);
 app.use('/api/notifications', notificationsRoutes);
+app.use('/api/analytics', analyticsRoutes);
 
 app.use('/api', notFoundHandler);
 app.use(errorHandler);
