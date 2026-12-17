@@ -13,6 +13,11 @@ const adminRoutes = require('./routes/admin.routes');
 const waitlistRoutes = require('./routes/waitlist.routes');
 const notificationsRoutes = require('./routes/notifications.routes');
 const analyticsRoutes = require('./routes/analytics.routes');
+const financeRoutes = require('./routes/finance.routes');
+const crmRoutes = require('./routes/crm.routes');
+const customerRoutes = require('./routes/customer.routes');
+const supportRoutes = require('./routes/support.routes');
+const feedbackRoutes = require('./routes/feedback.routes');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -68,6 +73,11 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/waitlist', waitlistRoutes);
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/analytics', analyticsRoutes);
+app.use('/api/finance', financeRoutes);
+app.use('/api/crm', crmRoutes);
+app.use('/api/customers', customerRoutes);
+app.use('/api/support', supportRoutes);
+app.use('/api/feedback', feedbackRoutes);
 
 app.use('/api', notFoundHandler);
 app.use(errorHandler);

@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Finance, Billing &amp; Payments - SlotSync</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/finance.css">
+  <script>
+    (function () {
+      var saved = localStorage.getItem('slotsync-theme') || 'light';
+      document.documentElement.setAttribute('data-theme', saved);
+    })();
+  </script>
+</head>
+<body class="finance-page">
+  <div class="finance-shell">
+    <!-- Responsive Sidebar Navigation -->
+    <aside class="finance-sidebar" id="financeSidebar" aria-label="Finance sidebar navigation">
+      <div class="sidebar-header">
+        <a href="index.html" class="nav-brand" aria-label="SlotSync Home">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-13h2v6h-2zm0 8h2v2h-2z"/>
+          </svg>
+          <span>SlotSync Finance</span>
+        </a>
+        <button type="button" class="btn btn-ghost btn-sm sidebar-close-btn" id="financeSidebarCloseBtn" aria-label="Close navigation">&times;</button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-heading">Finance Workspace</div>
+        <nav class="sidebar-nav" id="financeTabNav" aria-label="Finance sections">
+          <button type="button" class="sidebar-link active" data-tab="overview">Financial Overview</button>
+          <button type="button" class="sidebar-link" data-tab="invoices">Invoices</button>
+          <button type="button" class="sidebar-link" data-tab="payments">Payments</button>
+          <button type="button" class="sidebar-link" data-tab="refunds">Refunds</button>
+          <button type="button" class="sidebar-link" data-tab="expenses">Expenses</button>
+          <button type="button" class="sidebar-link" data-tab="commissions">Commissions</button>
+          <button type="button" class="sidebar-link" data-tab="coupons">Discounts &amp; Coupons</button>
+          <button type="button" class="sidebar-link" data-tab="analytics">Financial Analytics</button>
+          <button type="button" class="sidebar-link" data-tab="reconciliation">Reconciliation</button>
+          <button type="button" class="sidebar-link" data-tab="reports">Reports &amp; Audit</button>
+        </nav>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-heading">Switch Dashboard</div>
+        <nav class="sidebar-nav" aria-label="SlotSync dashboards">
+          <a href="index.html" class="sidebar-link">Client Portal</a>
+          <a href="provider.html" class="sidebar-link">Provider Dashboard</a>
+          <a href="reception.html" class="sidebar-link">Reception &amp; Queue</a>
+          <a href="admin.html" class="sidebar-link">Admin &amp; Analytics</a>
+          <a href="analytics.html" class="sidebar-link">Business Intelligence</a>
+          <a href="waitlist.html" class="sidebar-link">Waitlist &amp; Alerts</a>
+        </nav>
+      </div>
+    </aside>
+    <div class="sidebar-backdrop" id="financeSidebarBackdrop" hidden></div>
+
+    <!-- Main Workspace -->
+    <div class="finance-main">
+      <header class="finance-topbar">
+        <div class="topbar-left">
+          <button type="button" class="btn btn-secondary btn-sm sidebar-toggle-btn" id="financeSidebarToggleBtn" aria-label="Open navigation" aria-expanded="false">Menu</button>
+          <div>
+            <nav class="breadcrumbs" aria-label="Breadcrumb">
+              <a href="index.html">SlotSync</a>
+              <span aria-hidden="true">/</span>
+              <a href="admin.html">Admin</a>
+              <span aria-hidden="true">/</span>
+              <span aria-current="page">Finance, Billing &amp; Payments</span>
+            </nav>
+            <h1 class="finance-title">Finance, Billing &amp; Payments</h1>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button type="button" class="btn btn-primary btn-sm" id="refreshFinanceBtn">Refresh</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="printFinanceBtn">Print Statement</button>
+          <button type="button" class="nav-theme-toggle" id="financeThemeToggle" aria-label="Toggle theme" aria-pressed="false">
+            <span id="financeThemeLabel">Dark</span>
+          </button>
+          <div class="ss-status-badge is-checking" id="financeStatusBadge" role="status" aria-live="polite" title="Checking server status...">
+            <span class="ss-status-dot" aria-hidden="true">●</span>
+            <span class="ss-status-text">Checking...</span>
+          </div>
+        </div>
+      </header>
+
+      <main class="finance-content">
+        <!-- Global Date Range Filters -->
+        <section class="panel finance-filter-panel" aria-labelledby="financeFilterHeading">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title" id="financeFilterHeading">Date Range &amp; Reporting Window</h2>
+              <p class="filter-meta-text" id="financeTimestampText">Last updated: Pending</p>
+            </div>
+            <div class="preset-group" id="financePresetGroup" role="group" aria-label="Quick date presets">
+              <button type="button" class="btn btn-secondary btn-sm" data-preset="7d">7 Days</button>
+              <button type="button" class="btn btn-primary btn-sm" data-preset="30d">30 Days</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-preset="90d">90 Days</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-preset="mtd">Month to Date</button>
+            </div>
+          </div>
+          <div class="panel-body">
+            <form id="financeFiltersForm" class="finance-filter-grid">
+              <div class="form-group">
+                <label class="form-label" for="finStartDate">Start Date</label>
+                <input type="date" id="finStartDate" class="form-input" required>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="finEndDate">End Date</label>
+                <input type="date" id="finEndDate" class="form-input" required>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="finGroupBy">Trend Granularity</label>
+                <select id="finGroupBy" class="form-select">
+                  <option value="day">Daily</option>
+                  <option value="week">Weekly</option>
+                  <option value="month">Monthly</option>
+                </select>
+              </div>
+              <div class="filter-actions">
+                <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="finResetFiltersBtn">Reset</button>
+              </div>
+            </form>
+            <div class="applied-filters-summary" id="finAppliedSummary"></div>
+          </div>
+        </section>
+
+        <!-- Authorization Gate Notice -->
+        <section class="panel auth-gate-panel hidden" id="financeAuthGatePanel" aria-live="assertive">
+          <div class="panel-body">
+            <div class="auth-gate-content">
+              <div>
+                <h2 class="panel-title">Authenticated Finance Access Required</h2>
+                <p id="financeAuthGateMessage" class="auth-gate-message">
+                  Finance APIs enforce server-side authentication and role-based authorization. Sensitive financial endpoints remain inaccessible until authorization is configured.
+                </p>
+              </div>
+              <form id="financeAuthForm" class="auth-token-form">
+                <label for="financeTokenInput" class="sr-only">Finance Bearer Token</label>
+                <input type="password" id="financeTokenInput" class="form-input" placeholder="Enter session Bearer token (if configured)">
+                <button type="submit" class="btn btn-primary btn-sm">Authorize Session</button>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab Strip (synced with sidebar) -->
+        <div class="finance-tabs" id="financeTopTabs" role="tablist" aria-label="Finance tabs">
+          <button type="button" class="tab-pill active" role="tab" aria-selected="true" data-tab="overview">Overview</button>
+          <button type="button" class="tab-pill" role="tab" aria-selected="false" data-tab="invoices">Invoices</button>
+          <button type="button" class="tab-pill" role="tab" aria-selected="false" data-tab="payments">Payments</button>
+          <button type="button" class="tab-pill" role="tab" aria-selected="false" data-tab="refunds">Refunds</button>
+          <button type="button" class="tab-pill" role="tab" aria-selected="false" data-tab="expenses">Expenses</button>
+          <button type="button" class="tab-pill" role="tab" aria-selected="false" data-tab="commissions">Commissions</button>
+          <button type="button" class="tab-pill" role="tab" aria-selected="false" data-tab="coupons">Coupons</button>
+          <button type="button" class="tab-pill" role="tab" aria-selected="false" data-tab="analytics">Analytics</button>
+          <button type="button" class="tab-pill" role="tab" aria-selected="false" data-tab="reconciliation">Reconciliation</button>
+          <button type="button" class="tab-pill" role="tab" aria-selected="false" data-tab="reports">Reports &amp; Audit</button>
+        </div>
+
+        <!-- Tab Panels -->
+        <section class="tab-panel active" id="tab-overview" role="tabpanel"></section>
+        <section class="tab-panel" id="tab-invoices" role="tabpanel" hidden></section>
+        <section class="tab-panel" id="tab-payments" role="tabpanel" hidden></section>
+        <section class="tab-panel" id="tab-refunds" role="tabpanel" hidden></section>
+        <section class="tab-panel" id="tab-expenses" role="tabpanel" hidden></section>
+        <section class="tab-panel" id="tab-commissions" role="tabpanel" hidden></section>
+        <section class="tab-panel" id="tab-coupons" role="tabpanel" hidden></section>
+        <section class="tab-panel" id="tab-analytics" role="tabpanel" hidden></section>
+        <section class="tab-panel" id="tab-reconciliation" role="tabpanel" hidden></section>
+        <section class="tab-panel" id="tab-reports" role="tabpanel" hidden></section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Shared Modal -->
+  <div class="modal-overlay" id="financeModalOverlay" role="dialog" aria-modal="true" aria-labelledby="financeModalTitle" hidden>
+    <div class="modal finance-modal">
+      <div class="modal-header">
+        <h3 class="modal-title" id="financeModalTitle">Details</h3>
+        <button type="button" class="modal-close" id="financeModalCloseBtn" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body" id="financeModalBody"></div>
+      <div class="modal-footer" id="financeModalFooter"></div>
+    </div>
+  </div>
+
+  <script src="js/toast.js"></script>
+  <script src="js/ui-states.js"></script>
+  <script src="js/api.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+
+  <script src="js/finance/api.js"></script>
+  <script src="js/finance/filters.js"></script>
+  <script src="js/finance/charts.js"></script>
+  <script src="js/finance/modals.js"></script>
+  <script src="js/finance/overview.js"></script>
+  <script src="js/finance/invoices.js"></script>
+  <script src="js/finance/payments.js"></script>
+  <script src="js/finance/refunds.js"></script>
+  <script src="js/finance/expenses.js"></script>
+  <script src="js/finance/commissions.js"></script>
+  <script src="js/finance/coupons.js"></script>
+  <script src="js/finance/reconciliation.js"></script>
+  <script src="js/finance/analytics.js"></script>
+  <script src="js/finance/reports.js"></script>
+  <script src="js/finance/dashboard.js"></script>
+</body>
+</html>

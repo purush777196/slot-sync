@@ -4,6 +4,8 @@ const NAV_CONFIG = [
   { id: 'reception', href: 'reception.html', label: 'Reception & Queue', icon: 'users' },
   { id: 'admin', href: 'admin.html', label: 'Admin & Analytics', icon: 'chart' },
   { id: 'analytics', href: 'analytics.html', label: 'Business Analytics', icon: 'chart' },
+  { id: 'finance', href: 'finance.html', label: 'Finance & Billing', icon: 'chart' },
+  { id: 'customers', href: 'customers.html', label: 'Customers (CRM)', icon: 'users' },
   { id: 'waitlist', href: 'waitlist.html', label: 'Waitlist & Alerts', icon: 'bell' }
 ];
 
